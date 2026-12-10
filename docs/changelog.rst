@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.7.0 (2026-12-10)
+------------------
+
+New features
+~~~~~~~~~~~~
+
+- A code suggestion now counts as applied when the author of the pull request took it up: they committed it from GitHub, alone or in a batch, changed its lines in a later commit, or replied to it. The pages, tables, badges and JSON all use this rule. Pull requests are read once more to learn the author of each commit.
+
+
 0.6.0 (2026-11-26)
 ------------------
 
