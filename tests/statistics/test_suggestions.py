@@ -8,7 +8,6 @@ from community_insights.sync.suggestions import (
     OPEN,
     UNKNOWN,
     is_suggestion,
-    names_commit,
     suggestions_of,
 )
 
@@ -61,7 +60,8 @@ def pull(*threads, commits=()):
 
     Args:
         *threads: Its threads.
-        commits: (minute, headline, logins of the authors) of its commits.
+        commits: (minute, headline, logins of the authors) of its commits; the first login is
+            the author, the others co-authors.
 
     Returns:
         The pull request.
@@ -75,6 +75,7 @@ def pull(*threads, commits=()):
                     "commit": {
                         "committedDate": f"2026-01-05T10:{minute:02d}:00Z",
                         "messageHeadline": headline,
+                        "author": {"user": {"login": authors[0]} if authors else None},
                         "authors": {"nodes": [{"user": {"login": a}} for a in authors]},
                     }
                 }
@@ -107,23 +108,6 @@ def test_a_suggestion_has_suggested_code():
     assert suggestions_of(data, "ann") == [], "comments without suggested code are no suggestions"
 
 
-@pytest.mark.parametrize(
-    ("body", "named"),
-    [
-        ("Done in 3f2c9ab.", True),
-        ("Fixed: https://github.com/o/r/commit/3f2c9ab1d", True),
-        ("see https://github.com/o/r/pull/1/commits/abc1234def", True),
-        ("Thanks, done!", False),
-        ("issue 1234567", False),
-        ("deadbeef is a word", False),
-        ("```suggestion\nabc1234f\n```", False),
-    ],
-)
-def test_a_reply_that_names_a_commit(body, named):
-    """A hash with digits and letters, or the address of a commit; not in suggested code."""
-    assert names_commit(body) is named
-
-
 def test_committed_from_github():
     """Commit suggestion: a later commit "Apply suggestion" with the suggester, lines changed."""
     data = pull(
@@ -136,47 +120,86 @@ def test_committed_from_github():
 @pytest.mark.parametrize(
     ("outdated", "commit"),
     [
-        (False, (5, "Apply suggestions from code review", ["ann", "bob"])),  # lines unchanged
-        (True, (0, "Apply suggestions from code review", ["ann", "bob"])),  # before it
-        (True, (5, "Apply suggestions from code review", ["ann", "cid"])),  # of another
-        (True, (5, "Fix the tests", ["ann", "bob"])),  # no commit of GitHub
+        (False, (5, "Apply suggestions from code review", ["cid", "bob"])),  # lines unchanged
+        (True, (0, "Apply suggestions from code review", ["cid", "bob"])),  # before it
+        (True, (5, "Apply suggestions from code review", ["cid", "dan"])),  # of another
     ],
 )
 def test_not_committed_from_github(outdated, commit):
-    """Each of the conditions is needed."""
+    """Each of the conditions is needed; cid is not the author of the pull request."""
     data = pull(thread(comment("bob", 1, outdated=outdated)), commits=[commit])
     assert status(data) == [(OPEN, "")]
 
 
-def test_a_reply_names_a_commit():
-    """The author answers with the commit that applies it."""
-    data = pull(thread(comment("bob", 1), comment("ann", 3, "Done in 3f2c9ab.")))
-    assert status(data) == [(APPLIED, "commit-named")]
+def test_changed_by_the_author():
+    """A later commit of the author changed the lines of the suggestion."""
+    data = pull(thread(comment("bob", 1, outdated=True)), commits=[(5, "Fix it", ["ann"])])
+    assert status(data) == [(APPLIED, "author-commit")]
+    co = pull(thread(comment("bob", 1, outdated=True)), commits=[(5, "Fix", ["cid", "Ann"])])
+    assert status(co) == [(APPLIED, "author-commit")], "as a co-author, in any case"
 
 
-def test_resolved_by_the_suggester():
-    """The suggester resolved the thread: applied."""
-    assert status(pull(thread(comment("bob", 1), resolved_by="bob"))) == [
-        (APPLIED, "resolved-by-suggester")
-    ]
+@pytest.mark.parametrize(
+    ("outdated", "commit"),
+    [
+        (False, (5, "Fix it", ["ann"])),  # the lines did not change
+        (True, (0, "Fix it", ["ann"])),  # before the suggestion
+        (True, (5, "Fix it", ["cid"])),  # of somebody else
+        (True, (5, "Fix it", [])),  # of nobody on GitHub
+    ],
+)
+def test_not_changed_by_the_author(outdated, commit):
+    """The lines changed, after the suggestion, by the author: all are needed."""
+    data = pull(thread(comment("bob", 1, outdated=outdated)), commits=[commit])
+    assert status(data) == [(OPEN, "")]
 
 
-def test_resolved_by_somebody_else():
-    """The author or a third person resolved it: unknown."""
-    assert status(pull(thread(comment("bob", 1), resolved_by="ann"))) == [
-        (UNKNOWN, "resolved-by-other")
-    ]
+def test_the_author_replied():
+    """Any later comment of the author in the thread: they took it up."""
+    data = pull(thread(comment("bob", 1), comment("ann", 3, "Thanks, done!")))
+    assert status(data) == [(APPLIED, "author-replied")]
+    no = pull(thread(comment("bob", 1), comment("Ann", 3, "No, I keep it.")))
+    assert status(no) == [(APPLIED, "author-replied")], "also when turned down"
+
+
+def test_a_reply_of_somebody_else_is_no_success():
+    """A third person or the suggester writes: not taken up by the author."""
+    data = pull(
+        thread(comment("bob", 1), comment("cid", 2, "Done in 3f2c9ab."), comment("bob", 3, "?"))
+    )
+    assert status(data) == [(OPEN, "")]
+
+
+@pytest.mark.parametrize("resolver", ["bob", "ann", "cid"])
+def test_resolved_without_a_success(resolver):
+    """Resolved by anybody, without a reply or a change of the author: unknown."""
+    assert status(pull(thread(comment("bob", 1), resolved_by=resolver))) == [(UNKNOWN, "resolved")]
+
+
+def test_resolved_after_a_success():
+    """A change of the author wins over the resolution."""
+    data = pull(
+        thread(comment("bob", 1, outdated=True), resolved_by="ann"),
+        commits=[(5, "Fix it", ["ann"])],
+    )
+    assert status(data) == [(APPLIED, "author-commit")]
 
 
 def test_answered_with_another_suggestion():
-    """The answer is a suggestion, too: the first is unknown, the answer is open."""
-    data = pull(thread(comment("bob", 1), comment("ann", 2, SUGGESTED)))
+    """The suggester answers with another suggestion: the first is unknown, the answer open."""
+    data = pull(thread(comment("bob", 1), comment("bob", 2, SUGGESTED)))
     assert status(data) == [(UNKNOWN, "answered-with-suggestion"), (OPEN, "")]
+
+
+def test_the_author_answers_with_a_suggestion():
+    """The author answers with code: a reply of the author."""
+    data = pull(thread(comment("bob", 1), comment("ann", 2, SUGGESTED)))
+    assert status(data)[0] == (APPLIED, "author-replied")
 
 
 def test_open():
     """Nothing happened: open."""
-    assert status(pull(thread(comment("bob", 1), comment("ann", 2, "Why?")))) == [(OPEN, "")]
+    assert status(pull(thread(comment("bob", 1)))) == [(OPEN, "")]
 
 
 def test_who_wrote_last_in_the_thread():

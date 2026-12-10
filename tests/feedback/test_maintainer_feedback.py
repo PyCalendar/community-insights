@@ -315,7 +315,7 @@ def test_755_a_thread_resolved_by_the_author_names_who_resolved_it(user, client)
         created_at=at("2024-12-21 23:39:01"),
         path="docs/security.rst",
         status="unknown",
-        reason="resolved-by-other",
+        reason="resolved",
         resolved=True,
         resolved_by="niccokunzmann",
         last_by="stevepiercy",
@@ -331,3 +331,116 @@ def test_755_a_thread_resolved_by_the_author_names_who_resolved_it(user, client)
     assert f'<td data-resolved-by><a href="{url}">niccokunzmann</a></td>' in row
     assert f'<td data-last><a href="{url}">stevepiercy</a></td>' in row
     assert "resolved by somebody else" not in row and "suggester:" not in row
+
+
+def review_comment(number: int, login: str, created: str, body: str, outdated: bool) -> dict:
+    """A review comment of https://github.com/PyCalendar/icalendar/pull/2194, as GitHub has it.
+
+    Args:
+        number: The number of the comment in its address.
+        login: Who wrote it.
+        created: When, in UTC.
+        body: The text, shortened.
+        outdated: Whether its lines changed since.
+
+    Returns:
+        The comment.
+    """
+    return {
+        "databaseId": number,
+        "url": f"https://github.com/PyCalendar/icalendar/pull/2194#discussion_r{number}",
+        "createdAt": created,
+        "outdated": outdated,
+        "path": "src/icalendar/enums.py",
+        "author": {"login": login},
+        "body": body,
+    }
+
+
+def test_2194_the_author_took_up_the_suggestions():
+    """Reported on https://insight.pycal.org/s/collective~icalendar/suggestions/ and
+    https://insight.pycal.org/s/collective~icalendar/suggestions/collective~icalendar/2194/:
+    SashankBhamidi took up the suggestions of stevepiercy in commits and replies, and resolved
+    the threads, but the suggestions were *unknown*.
+
+    The rule: a suggestion is a success when the author of the pull request replies to the
+    comment, commits the suggestion with GitHub, alone or in a batch, or makes a commit that
+    changes the lines of the comment (GitHub marks it outdated).
+    """
+    from community_insights.sync.suggestions import suggestions_of
+
+    suggested = "Sorted.\n\n```suggestion\n    -   :attr:`ACTIVE`\n```"
+    threads = [
+        {  # changed by "apply Steve's review: rename ..." of 2026-11-23 21:42
+            "isResolved": True,
+            "resolvedBy": {"login": "SashankBhamidi"},
+            "comments": {
+                "nodes": [
+                    review_comment(
+                        4664386832, "stevepiercy", "2026-11-23T10:17:21Z", suggested, True
+                    )
+                ]
+            },
+        },
+        {  # resolved, but its lines are as they were and nobody replied
+            "isResolved": True,
+            "resolvedBy": {"login": "SashankBhamidi"},
+            "comments": {
+                "nodes": [
+                    review_comment(
+                        4664900679, "stevepiercy", "2026-11-23T11:02:58Z", suggested, False
+                    )
+                ]
+            },
+        },
+        {  # the author replied: "yeah Location is registered globally ..."
+            "isResolved": True,
+            "resolvedBy": {"login": "stevepiercy"},
+            "comments": {
+                "nodes": [
+                    review_comment(
+                        4737951526, "stevepiercy", "2026-11-30T10:37:00Z", suggested, True
+                    ),
+                    review_comment(
+                        4837104345,
+                        "SashankBhamidi",
+                        "2026-12-08T07:01:24Z",
+                        "yeah Location is registered globally in ComponentFactory",
+                        True,
+                    ),
+                ]
+            },
+        },
+    ]
+    commits = [
+        ("2026-11-23T01:29:31Z", "stevepiercy", "Merge branch 'main' into rfc-9073-..."),
+        ("2026-11-23T21:42:46Z", "SashankBhamidi", "apply Steve's review: rename VLocation"),
+        ("2026-12-08T06:47:01Z", "SashankBhamidi", "Fix up docs and news fragments per Steve's"),
+    ]
+    data = {
+        "reviewThreads": {"nodes": threads},
+        "commits": {
+            "nodes": [
+                {
+                    "commit": {
+                        "committedDate": when,
+                        "messageHeadline": headline,
+                        "author": {"user": {"login": login}},
+                    }
+                }
+                for when, login, headline in commits
+            ]
+        },
+    }
+    found = {
+        s["comment_id"]: (s["status"], s["reason"]) for s in suggestions_of(data, "SashankBhamidi")
+    }
+    assert found == {
+        4664386832: ("applied", "author-commit"),
+        4664900679: ("unknown", "resolved"),
+        4737951526: ("applied", "author-commit"),
+    }
+    data["commits"]["nodes"] = data["commits"]["nodes"][:1]
+    found = {s["comment_id"]: s["reason"] for s in suggestions_of(data, "SashankBhamidi")}
+    assert found[4664386832] == "resolved", "a commit of the suggester changes nothing"
+    assert found[4737951526] == "author-replied"

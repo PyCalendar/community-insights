@@ -28,9 +28,10 @@ class SuggestionSummary:
     """The suggestions of a pull request or of the pull requests of a person.
 
     Attributes:
-        applied: Applied ones.
-        open: Ones not applied yet.
-        unknown: Ones whose thread was resolved by somebody else or answered with another
+        applied: Ones the author took up: committed from GitHub, changed by a later commit of
+            the author, or replied to by the author (``sync.suggestions``).
+        open: Ones not taken up yet.
+        unknown: Ones not taken up whose thread was resolved or answered with another
             suggestion.
     """
 

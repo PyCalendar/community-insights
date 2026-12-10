@@ -61,8 +61,9 @@ def commit(number: int, minute: int, headline: str = "Fix") -> dict:
 def pull_with_pages() -> dict:
     """A pull request with 5 threads of 5 comments and 5 commits: 3 pages of 2 each.
 
-    The suggestion of the last thread is answered by a commit in its last comment; that of
-    the fourth thread is applied by the last commit, by GitHub.
+    The others talk in the threads; ann, the author of the pull request, replies only in the
+    last comment of the last thread. The suggestion of the fourth thread is applied by the
+    last commit, by GitHub.
 
     Returns:
         The pull request.
@@ -70,11 +71,11 @@ def pull_with_pages() -> dict:
     threads = []
     for t in range(5):
         talk = [
-            comment(t * 10 + c, "ann" if c % 2 else "bob", t * 10 + c, "ok") for c in range(1, 5)
+            comment(t * 10 + c, "cid" if c % 2 else "bob", t * 10 + c, "ok") for c in range(1, 5)
         ]
         first = comment(t * 10, "bob", t * 10, outdated=t == 3)
         threads.append({"id": f"t{t}", "comments": [first, *talk]})
-    threads[4]["comments"][-1]["body"] = "Done in 3f2c9ab."
+    threads[4]["comments"][-1] = comment(44, "ann", 44, "Done.")
     commits = [commit(n, n) for n in range(4)] + [
         commit(4, 59, "Apply suggestions from code review")
     ]
@@ -126,7 +127,7 @@ def test_the_later_pages_decide_the_status():
         10: ("open", ""),
         20: ("open", ""),
         30: ("applied", "commit-suggestion"),
-        40: ("applied", "commit-named"),
+        40: ("applied", "author-replied"),
     }
 
 
@@ -161,6 +162,8 @@ def test_pull_requests_read_with_the_first_pages_only_are_read_again(user):
     repository = store.store_repository(repo("o/r", 5))
     read_repository(suggestion_client(), repository)
     assert store.without_threads(repository) == []
-    assert set(Item.objects.filter(number=1).values_list("threads_version", flat=True)) == {1}
+    assert set(Item.objects.filter(number=1).values_list("threads_version", flat=True)) == {
+        Item.THREADS
+    }
     Item.objects.update(threads_version=0)
     assert len(store.without_threads(repository)) == 5, "the reviewed pull requests"

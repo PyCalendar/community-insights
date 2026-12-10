@@ -20,26 +20,34 @@ A comment in the conversation of the pull request, or a review comment without s
 The status of a suggestion
 ==========================
 
-Each suggestion has one of three statuses. The first rule that holds decides:
+Each suggestion has one of three statuses. A suggestion is a success, **applied**, when the author of the pull request took it up, in one of three ways. These are the same everywhere on the site: on the pages of suggestions, in the column **Suggestions addressed** and on the badges. The first rule that holds decides:
 
 applied
-    #. **Committed from GitHub.** The author used **Commit suggestion** or **Add suggestion to batch**: GitHub makes a commit named *Apply suggestion…* or *Apply suggestions from code review*, with the suggester as an author or co-author. A suggestion counts as committed this way when such a commit came after it, has its suggester as an author, and the lines of the suggestion changed since: GitHub then marks the comment as outdated.
-    #. **A reply names a commit.** A later comment in the thread names a commit by its hash, such as ``3f2c9ab``, or by its address. This is how people say that they applied a suggestion by hand: *done in 3f2c9ab*.
-    #. **Resolved by the suggester.** The person who suggested the code resolved the thread: they are content.
+    #. **Committed from GitHub.** The author used **Commit suggestion**, for one suggestion, or **Add suggestion to batch**, for several. GitHub makes a commit named *Apply suggestion…* or *Apply suggestions from code review*, with the suggester as an author or co-author. A suggestion counts as committed this way when such a commit came after it, has its suggester as an author, and the lines of the suggestion changed since: GitHub then marks the comment as outdated.
+    #. **Changed by the author.** The author made a later commit that changed the lines the suggestion was made on: the comment is outdated, and a commit of the author of the pull request, as author or co-author, came after the suggestion. This is how people apply a suggestion by hand, or change it on their own.
+    #. **The author replied.** The author of the pull request wrote a later comment in the thread of the suggestion, whatever it says: they took it up and answered.
 unknown
-    #. **Resolved by somebody else.** The author or a third person resolved the thread without a commit named in it. The suggestion may have been applied, or turned down: resolving a thread is a click that says the conversation is over, not that the code changed. GitHub records no link between a resolved thread and a commit, so the site cannot tell the two apart from the thread alone.
+    None of these happened, but the conversation ended:
+
+    #. **Resolved.** Somebody resolved the thread. The suggestion may have been applied in another way, or turned down: resolving a thread is a click that says the conversation is over, not that the code changed. GitHub records no link between a resolved thread and a commit, so the site cannot tell the two apart from the thread alone.
     #. **Answered with another suggestion.** A later comment in the thread suggests other code. The new suggestion counts on its own.
 open
-    Anything else: the suggestion is not applied yet.
+    Anything else: the author has not taken up the suggestion yet.
 
-The pages also show why a suggestion has its status, such as *a reply names a commit*. When the thread was resolved, the column **Resolved by** names who resolved it, by their handle, instead: *unknown* and the handle of the author for a thread the author resolved.
+Where the rules can be wrong:
+
+- GitHub marks a comment outdated when the lines around it changed, also by rewriting its commits or by merging the main branch into the pull request. A commit of the author that changed only the neighbouring lines counts as well.
+- A reply of the author counts also when it turns the suggestion down: the author answered, so it is no longer waiting for them.
+- Who resolved a thread decides nothing: it is shown in the column **Resolved by**.
+
+The pages also show why a suggestion is applied, such as *changed by the author*, and the column **Resolved by** names who resolved the thread, by their handle: *unknown* and the handle of the author for a thread the author resolved without a reply or a change.
 
 **Last in the thread** names who of the author of the pull request and the suggester wrote last in the thread of the suggestion, by their handle, and links to that message. Others who wrote in the thread do not count: the question is whose turn it is.
 
 How the suggestions are read
 ============================
 
-The suggestions are read from GitHub with the fetch of a repository: all review threads of each pull request that got a review, all comments of each thread, and all commits of the pull request. The first request asks for 10 pull requests at a time with their first 50 threads, the first 20 comments of each thread and the first 100 commits; whatever does not fit is read in further pages of 100 until nothing is left. The authors and co-authors are read only of the commits named *Apply suggestion…*, 100 commits in a request: asking them of every commit would cost many more API points. A pull request is read again when it changed on GitHub since, and once more if it was read before all pages were read (``Item.THREADS``). Reading them needs a GitHub token, which the fetches of insight.pycal.org have; without one, the pages have no suggestions.
+The suggestions are read from GitHub with the fetch of a repository: all review threads of each pull request that got a review, all comments of each thread, and all commits of the pull request. The first request asks for 10 pull requests at a time with their first 50 threads, the first 20 comments of each thread and the first 100 commits; whatever does not fit is read in further pages of 100 until nothing is left. The author of every commit is read with it; the co-authors only of the commits named *Apply suggestion…*, 100 commits in a request: asking them of every commit would cost many more API points. A pull request is read again when it changed on GitHub since, and once more if it was read with older rules (``Item.THREADS``): before all pages were read, or before the author of each commit was read. Reading them needs a GitHub token, which the fetches of insight.pycal.org have; without one, the pages have no suggestions.
 
 GitHub itself lists at most 250 commits of a pull request; a suggestion applied by a commit before those is found only if a reply names the commit.
 

@@ -20,8 +20,8 @@ class Suggestion(models.Model):
     created_at = models.DateTimeField()
     path = models.CharField(max_length=500, blank=True)
     status = models.CharField(max_length=10, choices=STATUSES)
-    # why: commit-suggestion, commit-named, resolved-by-suggester, resolved-by-other,
-    # answered-with-suggestion, or "" for an open one
+    # why: commit-suggestion, author-commit, author-replied (applied), resolved,
+    # answered-with-suggestion (unknown), or "" for an open one (sync.suggestions.status_of)
     reason = models.CharField(max_length=30, blank=True)
     resolved = models.BooleanField(default=False)
     resolved_by = models.CharField(max_length=100, blank=True)

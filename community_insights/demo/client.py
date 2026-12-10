@@ -173,7 +173,7 @@ class DemoClient:
         """A pull request with review threads: a suggestion of its reviewer, by its number.
 
         The same number gives the same threads, without the random numbers of the other data:
-        every fourth one is applied (a reply names a commit), open, resolved by the author,
+        every fourth one is applied (the author replied), open, resolved by the author (unknown),
         or has no suggestion.
 
         Args:

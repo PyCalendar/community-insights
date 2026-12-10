@@ -162,9 +162,9 @@ def review_threads(first: int, after: bool = False) -> str:
 
 
 def pull_commits(after: bool = False) -> str:
-    """The commits of a pull request: when and the first line of the message.
+    """The commits of a pull request: when, the first line of the message and the author.
 
-    The authors are read only of the commits that applied suggestions
+    The co-authors are read only of the commits that applied suggestions
     (``commit_authors_query``): asking them of every commit costs many more points.
 
     Args:
@@ -176,7 +176,7 @@ def pull_commits(after: bool = False) -> str:
     args = f"first: {APPLY_COMMITS}" + (", after: $after" if after else "")
     return (
         f"commits({args}) {{ pageInfo {{ hasNextPage endCursor }} nodes {{ commit {{ "
-        "id committedDate messageHeadline } } }"
+        "id committedDate messageHeadline author { user { login } } } } }"
     )
 
 

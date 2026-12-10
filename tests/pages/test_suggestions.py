@@ -41,7 +41,7 @@ def reviewed(number, author, *threads, state="OPEN", merged=False):
 
 
 def suggestion_client() -> FakeClient:
-    """A fake GitHub: #1 of ann applied and open, #2 of ann unknown, #3 of cid applied,
+    """A fake GitHub: #1 of ann applied and open, #2 of ann unknown, #3 of cid unknown,
     #4 of dot without a review, so its threads are not read; #5 of eve merged and #6 of eve
     closed, with an open suggestion each.
 
@@ -105,7 +105,7 @@ def test_the_fetch_reads_the_suggestions(suggested):
         11: "applied",
         13: "open",
         21: "unknown",
-        31: "applied",
+        31: "unknown",
         51: "open",
         61: "open",
     }
@@ -121,7 +121,7 @@ def test_the_suggestions_of_the_project_grouped_by_pull_request(suggested, clien
     assert re.findall(r'<tr data-status="(\w+)"', first) == ["open", "applied"]
     assert 'href="/s/o~r/suggestions/o~r/1/"' in first, "the badge leads to the pull request"
     assert 'href="/s/o~r/people/ann/suggestions/"' in first
-    assert "a reply names a commit" in first
+    assert "the author replied" in first
 
 
 def test_the_columns_of_a_suggestion(suggested, client):
@@ -165,7 +165,7 @@ def test_the_badges_of_suggestions(suggested, client):
     ann = client.get("/badge/s/o~r/suggestions/ann.json").json()
     assert (ann["message"], ann["status"], ann["total"]) == ("1/3 suggestions applied", "red", 3)
     cid = client.get("/badge/s/o~r/suggestions/cid.json").json()
-    assert cid["status"] == "green"
+    assert cid["status"] == "yellow", "resolved by the suggester is no success"
     pr = client.get("/badge/s/o~r/pull/o~r/2/suggestions.json").json()
     assert (pr["label"], pr["message"], pr["status"]) == ("suggestions", "0/1", "yellow")
     numbered = client.get("/badge/s/o~r/pull/o~r/2/suggestions.json?number=1").json()
@@ -178,7 +178,7 @@ def test_the_badges_of_suggestions(suggested, client):
     assert svg["Content-Type"].startswith("image/svg+xml")
     token = suggested.badge_token
     assert client.get(f"/badge/{token}/suggestions/ann.json").json()["status"] == "red"
-    assert client.get(f"/badge/{token}/pull/o~r/3/suggestions.json").json()["status"] == "green"
+    assert client.get(f"/badge/{token}/pull/o~r/3/suggestions.json").json()["status"] == "yellow"
     assert client.get(f"/badge/s/{suggested.pk}/suggestions/ann.svg").status_code == 404
     assert client.get("/badge/s/o~r/suggestions/ann.gif").status_code == 404
 

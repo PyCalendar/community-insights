@@ -1,19 +1,24 @@
 """The code suggestions of a pull request and whether they were applied, from its review threads.
 
 A suggestion is a review comment with a block of suggested code (```` ```suggestion ````).
-Its status:
+Its status, by the first rule that holds:
 
 applied
-    GitHub's **Commit suggestion** or **Add suggestion to batch** applied it: a later commit
-    of the pull request is named "Apply suggestion(s) ..." and has the suggester as an author
-    or co-author, and the lines of the suggestion changed since (GitHub marks the comment
-    outdated). Or a later comment of the thread names a commit (its hash or address). Or the
-    suggester resolved the thread.
+    The author of the pull request took it up:
+
+    1. **Committed from GitHub**: the author used **Commit suggestion** or **Add suggestion
+       to batch**. A later commit is named "Apply suggestion(s) ...", has the suggester as an
+       author or co-author, and the lines of the suggestion changed since (GitHub marks the
+       comment outdated).
+    2. **Changed by the author**: a later commit of the author of the pull request changed
+       the lines the suggestion was made on (the comment is outdated).
+    3. **The author replied**: the author of the pull request wrote a later comment in the
+       thread.
 unknown
-    The thread was resolved by somebody else than the suggester, or the suggestion was
-    answered with another suggestion.
+    None of these, but the thread was resolved, or the suggestion was answered with another
+    suggestion: it may have been applied by hand, or turned down.
 open
-    Anything else: the suggestion is not applied yet.
+    Anything else: the suggestion is not taken up yet.
 """
 
 import re
@@ -26,10 +31,6 @@ STATUSES = (UNKNOWN, OPEN, APPLIED)  # the order of the pages: what needs a look
 SUGGESTION = re.compile(r"^\s*```+\s*suggestion\b", re.MULTILINE)
 # the commits GitHub makes for "Commit suggestion" and "Add suggestion to batch"
 APPLY = re.compile(r"^apply (suggestions? from|suggestions? from code review)", re.IGNORECASE)
-# a commit named in a comment: its hash (7 to 40 hexadecimal digits with a digit and a
-# letter, not a plain number or word) or its address
-COMMIT_URL = re.compile(r"/commit/[0-9a-f]{7,40}\b|/pull/\d+/commits/[0-9a-f]{7,40}\b", re.I)
-HASH = re.compile(r"(?<![\w/])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w])")
 
 
 def is_suggestion(body: str) -> bool:
@@ -46,25 +47,6 @@ def is_suggestion(body: str) -> bool:
         (True, False)
     """
     return bool(SUGGESTION.search(body or ""))
-
-
-def names_commit(body: str) -> bool:
-    """Whether a comment names a commit: by its address or its hash.
-
-    Args:
-        body: The text of the comment.
-
-    Returns:
-        True if it names one.
-
-    Examples:
-        >>> names_commit("Done in 3f2c9ab."), names_commit("https://github.com/o/r/commit/3f2c9ab1")
-        (True, True)
-        >>> names_commit("Thanks, done!"), names_commit("issue 1234567")
-        (False, False)
-    """
-    text = SUGGESTION.split(body or "")[0]  # not the code of a suggestion
-    return bool(COMMIT_URL.search(text) or HASH.search(text))
 
 
 def login_of(node: dict | None) -> str:
@@ -104,25 +86,39 @@ def applying_commits(pulls: list[dict | None]) -> list[dict]:
     return found
 
 
-def apply_commits(data: dict) -> list[tuple[datetime | None, set[str]]]:
-    """The commits that applied suggestions: when, and the logins of their authors.
+def logins_of(commit: dict) -> set[str]:
+    """The authors and co-authors of a commit, lowercase.
+
+    Args:
+        commit: The commit as GitHub answered it: ``author`` and, if read, ``authors``.
+
+    Returns:
+        The logins; those without an account on GitHub are left out.
+
+    Examples:
+        >>> logins_of({"author": {"user": {"login": "Ann"}}, "authors": {"nodes": [None]}})
+        {'ann'}
+    """
+    found = {((commit.get("author") or {}).get("user") or {}).get("login") or ""}
+    for author in (commit.get("authors") or {}).get("nodes") or []:
+        found.add(((author or {}).get("user") or {}).get("login") or "")
+    return {login.lower() for login in found} - {""}
+
+
+def commits_of(data: dict) -> list[tuple[datetime | None, str, set[str]]]:
+    """The commits of a pull request: when, the first line of the message, and the authors.
 
     Args:
         data: The pull request as GitHub answered the query of threads.
 
     Returns:
-        The time and the authors (lowercase) of each commit named "Apply suggestion...".
+        The time, the headline and the logins (lowercase) of each commit.
     """
     found = []
     for node in ((data.get("commits") or {}).get("nodes")) or []:
         commit = (node or {}).get("commit") or {}
-        if not APPLY.search(commit.get("messageHeadline") or ""):
-            continue
-        authors = {
-            ((a or {}).get("user") or {}).get("login", "").lower()
-            for a in ((commit.get("authors") or {}).get("nodes") or [])
-        }
-        found.append((parse_datetime(commit["committedDate"]), authors - {""}))
+        when = parse_datetime(commit.get("committedDate") or "")
+        found.append((when, commit.get("messageHeadline") or "", logins_of(commit)))
     return found
 
 
@@ -130,36 +126,36 @@ def status_of(
     comment: dict,
     later: list[dict],
     thread: dict,
-    applies: list[tuple[datetime | None, set[str]]],
+    commits: list[tuple[datetime | None, str, set[str]]],
+    pr_author: str,
 ) -> tuple[str, str]:
-    """The status of a suggestion and why.
+    """The status of a suggestion and why (see the rules at the top of this module).
 
     Args:
         comment: The comment with the suggestion.
         later: The comments after it in its thread.
         thread: The thread: ``isResolved`` and ``resolvedBy``.
-        applies: The commits that applied suggestions (``apply_commits``).
+        commits: The commits of the pull request (``commits_of``).
+        pr_author: The login of the author of the pull request.
 
     Returns:
-        The status (``applied``, ``unknown`` or ``open``) and the reason: ``commit-suggestion``,
-        ``commit-named``, ``resolved-by-suggester``, ``resolved-by-other``,
-        ``answered-with-suggestion`` or "" for an open one.
+        The status (``applied``, ``unknown`` or ``open``) and the reason:
+        ``commit-suggestion``, ``author-commit``, ``author-replied``, ``resolved``,
+        ``answered-with-suggestion``, or "" for an open one.
     """
     suggester = login_of(comment).lower()
+    author = pr_author.lower()
     at = parse_datetime(comment["createdAt"])
-    if (
-        at is not None
-        and comment.get("outdated")
-        and any(when and when > at and suggester in authors for when, authors in applies)
-    ):
+    after = [(headline, logins) for when, headline, logins in commits if at and when and when > at]
+    changed = bool(comment.get("outdated"))
+    if changed and any(APPLY.search(h) and suggester in logins for h, logins in after):
         return APPLIED, "commit-suggestion"
-    if any(names_commit(c.get("body") or "") for c in later):
-        return APPLIED, "commit-named"
-    resolver = ((thread.get("resolvedBy") or {}).get("login") or "").lower()
-    if thread.get("isResolved") and resolver and resolver == suggester:
-        return APPLIED, "resolved-by-suggester"
+    if changed and any(author in logins for _, logins in after):
+        return APPLIED, "author-commit"
+    if author and any(login_of(c).lower() == author for c in later):
+        return APPLIED, "author-replied"
     if thread.get("isResolved"):
-        return UNKNOWN, "resolved-by-other"
+        return UNKNOWN, "resolved"
     if any(is_suggestion(c.get("body") or "") for c in later):
         return UNKNOWN, "answered-with-suggestion"
     return OPEN, ""
@@ -178,7 +174,7 @@ def suggestions_of(data: dict, pr_author: str) -> list[dict]:
         request and the suggester, who wrote last in the thread: ``last_by``, ``last_role``
         (``author`` or ``suggester``), ``last_at`` and ``last_url``.
     """
-    applies = apply_commits(data)
+    commits = commits_of(data)
     found = []
     for thread in ((data.get("reviewThreads") or {}).get("nodes")) or []:
         comments = [c for c in ((thread.get("comments") or {}).get("nodes") or []) if c]
@@ -186,7 +182,7 @@ def suggestions_of(data: dict, pr_author: str) -> list[dict]:
             if not is_suggestion(comment.get("body") or ""):
                 continue
             later = comments[index + 1 :]
-            status, reason = status_of(comment, later, thread, applies)
+            status, reason = status_of(comment, later, thread, commits, pr_author)
             suggester = login_of(comment)
             people = {pr_author.lower(): "author", suggester.lower(): "suggester"}
             if pr_author.lower() == suggester.lower():

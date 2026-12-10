@@ -24,7 +24,7 @@
       <td class="text-nowrap"><a href="{{ s.url }}"><time datetime="{{ s.created_at|date:'c' }}">{{ s.created_at|date:"Y-m-d H:i" }}</time></a> <span class="text-muted">{% blocktranslate with ago=s.created_at|timesince %}{{ ago }} ago{% endblocktranslate %}</span></td>
       <td><a href="{% url 'person_suggestions' scope.text item.author %}{{ scope.query }}">{{ item.author }}</a></td>
       <td><a href="{{ s.url }}">{{ s.author }}</a></td>
-      <td>{% with status=s.status %}{% include "community/_suggestion_status.html" %}{% endwith %}{% if s.reason != "resolved-by-suggester" and s.reason != "resolved-by-other" %} <span class="text-muted">{% include "community/_suggestion_reason.html" with reason=s.reason %}</span>{% endif %}</td>
+      <td>{% with status=s.status %}{% include "community/_suggestion_status.html" %}{% endwith %} <span class="text-muted">{% include "community/_suggestion_reason.html" with reason=s.reason %}</span></td>
       <td data-resolved-by>{% if s.resolved %}<a href="{{ s.url }}">{{ s.resolved_by|default:"-" }}</a>{% else %}-{% endif %}</td>
       <td data-last>{% if s.last_url %}<a href="{{ s.last_url }}">{{ s.last_by }}</a>{% else %}-{% endif %}</td>
     </tr>{% endfor %}</tbody>

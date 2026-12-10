@@ -19,9 +19,10 @@ class Item(models.Model):
     # the version of the details that the pages Replies and Reviews need: 2 with whether it
     # is a draft and the kind of each review
     DETAILS = 2
-    # the version of reading the review threads: 1 reads all threads, comments and commits,
-    # 0 read only the first ones; pull requests read with an older version are read again
-    THREADS = 1
+    # the version of reading the review threads: 2 with the author of each commit and the
+    # rules of applied suggestions of sync.suggestions, 1 all threads, comments and commits,
+    # 0 only the first ones; pull requests read with an older version are read again
+    THREADS = 2
     repository = models.ForeignKey(Repository, models.CASCADE, related_name="items")
     kind = models.CharField(max_length=5, choices=[(PR, "pull request"), (ISSUE, "issue")])
     number = models.IntegerField()
