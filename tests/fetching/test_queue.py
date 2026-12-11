@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import pytest
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.utils import timezone
 
 from community_insights import pipeline
@@ -157,6 +157,81 @@ def test_requeue_stale_running_jobs(user):  # noqa: F811
     assert pipeline.requeue_stale() == 1
     job.refresh_from_db()
     assert job.status == FetchJob.QUEUED
+
+
+def running(user, started: timedelta, beat: timedelta | None):  # noqa: F811
+    """A running job.
+
+    Args:
+        user: Whose.
+        started: How long ago it started.
+        beat: How long ago it last showed that it lives; None for never.
+
+    Returns:
+        The job.
+    """
+    now = timezone.now()
+    return FetchJobFactory(
+        user=user,
+        repository__full_name="o/r",
+        status=FetchJob.RUNNING,
+        started=now - started,
+        beat=None if beat is None else now - beat,
+    )
+
+
+@pytest.mark.parametrize(
+    ("started", "beat", "requeued"),
+    [
+        (timedelta(minutes=20), None, True),  # left by a deploy, before it beat
+        (timedelta(minutes=20), timedelta(minutes=11), True),  # silent since
+        (timedelta(hours=3), timedelta(seconds=30), False),  # a long fetch that still lives
+        (timedelta(minutes=5), None, False),  # just started
+    ],
+)
+def test_a_job_left_by_a_restart_is_queued_again(user, started, beat, requeued):  # noqa: F811
+    """Reported: collective/icalendar stayed "running" at 0% after a deploy, so no fetch of it
+    could be queued again and its suggestions were not read again. A running job without a sign
+    of life for 10 minutes goes back to the queue, not only one older than an hour."""
+    job = running(user, started, beat)
+    assert pipeline.requeue_stale() == int(requeued)
+    job.refresh_from_db()
+    assert job.status == (FetchJob.QUEUED if requeued else FetchJob.RUNNING)
+
+
+def test_a_claimed_job_lives(user):  # noqa: F811
+    """Claiming shows the first sign of life."""
+    FetchJobFactory(user=user, repository__full_name="o/r")
+    job = pipeline.claim_next()
+    assert job.beat is not None and job.status == FetchJob.RUNNING
+    assert pipeline.requeue_stale() == 0
+
+
+def test_a_running_job_shows_that_it_lives(with_token, monkeypatch):
+    """Before the requests to GitHub, every 30 seconds, the job writes its sign of life."""
+    from community_insights.pipeline import runner
+
+    clock = [1000.0]
+    monkeypatch.setattr(runner.time, "monotonic", lambda: clock[0])
+    job = running(with_token, timedelta(minutes=20), timedelta(minutes=20))
+    job_runner = runner.JobRunner(job)
+    clock[0] += 10
+    async_to_sync(job_runner.check)()
+    job.refresh_from_db()
+    assert job.beat < timezone.now() - timedelta(minutes=19), "not every request writes"
+    clock[0] += runner.BEAT
+    async_to_sync(job_runner.check)()
+    job.refresh_from_db()
+    assert job.beat > timezone.now() - timedelta(minutes=1)
+    assert pipeline.requeue_stale() == 0
+
+
+def test_the_worker_looks_for_left_jobs_while_it_runs(user):  # noqa: F811
+    """Not only when it starts: a deploy may stop a job while another worker runs."""
+    job = running(user, timedelta(minutes=20), None)
+    assert pipeline.work(once=True, make_client=lambda token: FakeClient()) >= 1
+    job.refresh_from_db()
+    assert job.status != FetchJob.RUNNING
 
 
 def test_the_thread_waits_for_jobs_that_wait_for_a_rate_limit(user, monkeypatch):  # noqa: F811

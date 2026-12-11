@@ -63,6 +63,9 @@ class FetchJob(models.Model):
     cancel_requested = models.BooleanField(default=False)
     created = models.DateTimeField(default=timezone.now)
     started = models.DateTimeField(null=True, blank=True)
+    # the last sign of life of the worker that runs the job; a running job without one for a
+    # while was left by a stopped process, such as a deploy, and is queued again
+    beat = models.DateTimeField(null=True, blank=True)
     finished = models.DateTimeField(null=True, blank=True)
     message = models.TextField(blank=True)
     error_code = models.CharField(max_length=60, blank=True)  # a class of errors.py

@@ -1,4 +1,7 @@
+import time
+
 from asgiref.sync import sync_to_async
+from django.utils import timezone
 
 from .. import errors, github
 from ..github.anonymous import AnonymousClient
@@ -9,6 +12,7 @@ from ..tokens import TokenPool, entries_for
 from . import jobs
 
 PROGRESS_EVERY = 10  # items between updates of the progress in the database
+BEAT = 30  # seconds between the signs of life of a running job (FetchJob.beat)
 
 
 class JobRunner:
@@ -30,6 +34,7 @@ class JobRunner:
         self.make_client = make_client or github.Client
         self.items = 0  # read and not yet added to the job
         self.pool: TokenPool | AnonymousSource | None = None
+        self.beaten = time.monotonic()  # when the last sign of life was written
 
     async def on_item(self) -> None:
         """Count an item read; the progress is written every few items."""
@@ -41,11 +46,14 @@ class JobRunner:
             )
 
     async def check(self) -> None:
-        """Stop with FetchCancelled when the job was cancelled.
+        """Show that the job lives; stop with FetchCancelled when it was cancelled.
 
         Raises:
             FetchCancelled: If somebody cancelled the job.
         """
+        if time.monotonic() - self.beaten >= BEAT:
+            self.beaten = time.monotonic()
+            await sync_to_async(FetchJob.objects.filter(pk=self.job.pk).update)(beat=timezone.now())
         if await sync_to_async(jobs.cancel_requested)(self.job):
             raise errors.FetchCancelled("What was read is kept.")
 

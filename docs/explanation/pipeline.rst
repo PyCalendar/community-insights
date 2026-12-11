@@ -29,6 +29,8 @@ The queue
 
 Each repository is a job. The worker runs the job with the highest priority first; this order also decides which job gets the tokens. On **Downloads** jobs can be moved up and down and cancelled. A cancelled job stops after its current request; everything read until then is kept. When all tokens are used up, the job waits until GitHub renews them.
 
+A running job shows that it lives before its requests to GitHub, at most every 30 seconds. When a worker stops in the middle of a job, for example because a deploy restarts its container, the job would stay *running* and no other fetch of its repository could be queued. So every minute, and when it starts, the worker puts the running jobs back into the queue that showed no sign of life for 10 minutes; they continue after the last page they read.
+
 .. _worker-modes:
 
 Where the worker runs

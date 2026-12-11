@@ -82,7 +82,7 @@ def claim_next() -> FetchJob | None:
     )
     for job in queued.order_by("-priority", "created")[:10]:
         if FetchJob.objects.filter(pk=job.pk, status=FetchJob.QUEUED).update(
-            status=FetchJob.RUNNING, started=job.started or now
+            status=FetchJob.RUNNING, started=job.started or now, beat=now
         ):
             # with what the async runner needs, so it does not ask the database
             return FetchJob.objects.select_related("repository", "user").get(pk=job.pk)
@@ -176,16 +176,23 @@ def cancel_requested(job: FetchJob) -> bool:
     return FetchJob.objects.filter(pk=job.pk, cancel_requested=True).exists()
 
 
-def requeue_stale(after: timedelta = timedelta(hours=1)) -> int:
+STALE = timedelta(minutes=10)  # a running job without a sign of life for so long was left
+
+
+def requeue_stale(after: timedelta = STALE) -> int:
     """Jobs left running by a stopped process go back to the queue.
 
+    A running job shows that it lives before each request to GitHub (``FetchJob.beat``). One
+    without a sign of life for a while was left behind, for example by a deploy that restarted
+    the worker in the middle of a fetch; otherwise it would stay running and no fetch of its
+    repository could be queued again.
+
     Args:
-        after: How long a job may run before it counts as left behind.
+        after: How long a running job may be silent before it counts as left behind.
 
     Returns:
         How many jobs were queued again.
     """
     limit = timezone.now() - after
-    return FetchJob.objects.filter(status=FetchJob.RUNNING, started__lt=limit).update(
-        status=FetchJob.QUEUED
-    )
+    silent = Q(beat__lt=limit) | Q(beat__isnull=True, started__lt=limit)
+    return FetchJob.objects.filter(silent, status=FetchJob.RUNNING).update(status=FetchJob.QUEUED)
