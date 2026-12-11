@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.7.1 (2026-12-11)
+------------------
+
+Bug fixes
+~~~~~~~~~
+
+- A fetch interrupted by a restart of the server, such as a deploy, stayed *running* and blocked all later fetches of its repository; pages and badges of that repository were no longer updated. Running jobs now show that they are alive, and the worker puts the ones that have been silent for 10 minutes back into the queue.
+
+
 0.7.0 (2026-12-10)
 ------------------
 
