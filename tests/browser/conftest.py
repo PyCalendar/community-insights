@@ -76,17 +76,22 @@ def fake(monkeypatch):
 
 
 @pytest.fixture
-def site(page, live_server, fake):
+def site(page, live_server, fake, settings):
     """The site in Firefox.
+
+    The tests sign up from one address faster than allauth allows (20 a minute) on a fast
+    machine, such as the CI, which then answers 429; its rate limits are off here.
 
     Args:
         page: The page of Playwright.
         live_server: The site, served by pytest-django.
         fake: The fake GitHub.
+        settings: The settings of the live server, which runs in this process.
 
     Returns:
         The site to use in the page.
     """
+    settings.ACCOUNT_RATE_LIMITS = False
     page.set_default_timeout(TIMEOUT)
     page.set_default_navigation_timeout(NAVIGATION_TIMEOUT)
     return Site(page, live_server.url, fake, TIME_ZONE)
