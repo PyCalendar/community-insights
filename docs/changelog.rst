@@ -8,6 +8,16 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.8.0 (2026-12-13)
+------------------
+
+New features
+~~~~~~~~~~~~
+
+- Crawlers may read only what robots.txt allows, also those that do not read it, such as meta-webindexer: they get 403 for the statistics (``CRAWLER_AGENTS``, ``LINK_PREVIEW_AGENTS``). Visitors without an account may open 60 pages a minute and 600 an hour, and download 10 tables an hour, per address (``VISITOR_PAGES_PER_MINUTE``, ``VISITOR_PAGES_PER_HOUR``, ``VISITOR_DOWNLOADS_PER_HOUR``); people who are signed in have no limit. The nginx of the image takes the address of the visitor from proxies in private networks and logs it with the time each answer took.
+- The Python tests run in parallel with pytest-xdist: ``make test`` takes less than half the time.
+
+
 0.7.1 (2026-12-11)
 ------------------
 
