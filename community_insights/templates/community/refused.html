@@ -1,0 +1,13 @@
+{% extends "community/base.html" %}
+{% load i18n %}
+{% block title %}{{ error.title }}{% endblock %}
+{% block content %}
+<h1 class="h3">{{ error.title }}</h1>
+<p class="refused-detail">{{ error }}</p>
+{% if address %}<p>{% blocktranslate %}Counted for the address <code class="visitor-address">{{ address }}</code>.{% endblocktranslate %}</p>{% endif %}
+<p>
+  <a href="{% url 'account_login' %}?next={{ next|urlencode }}" class="btn btn-primary">{% translate "Sign in" %}</a>
+  <a href="{{ error.docs_url }}">{% translate "What to do" %}</a>{% if error.guide_url %} · <a href="{{ error.guide_url }}">{{ error.guide_title }}</a>{% endif %}
+</p>
+<p><a href="{% url 'home' %}">{% translate "To the start page" %}</a></p>
+{% endblock %}

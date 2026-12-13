@@ -29,6 +29,13 @@ Fetching
    :members:
    :show-inheritance:
 
+Visitors and crawlers
+=====================
+
+.. automodule:: community_insights.errors.visitors
+   :members:
+   :show-inheritance:
+
 Configuration
 =============
 

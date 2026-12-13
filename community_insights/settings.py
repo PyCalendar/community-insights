@@ -92,6 +92,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # crawlers that ignore robots.txt, and visitors who read too much: before the views
+    "community_insights.crawler_guard.CrawlerGuard",
+    "community_insights.visitor_guard.VisitorGuard",
     "django_htmx.middleware.HtmxMiddleware",  # request.htmx: a request of htmx
     "community_insights.middleware.SafeTimezoneMiddleware",  # django-tz-detect
 ]
@@ -219,6 +222,20 @@ FETCH_WORKER = env("FETCH_WORKER", default="internal")
 # visitors without an account, per address and hour (community_insights/visitor_limit.py); 0: none
 VISITOR_SUBMITS_PER_HOUR = env.int("VISITOR_SUBMITS_PER_HOUR", default=10)
 VISITOR_FETCHES_PER_HOUR = env.int("VISITOR_FETCHES_PER_HOUR", default=5)
+# pages and downloads of visitors without an account, per address
+# (community_insights/visitor_guard.py);
+# visitors from private networks are not counted; 0: no limit
+VISITOR_PAGES_PER_MINUTE = env.int("VISITOR_PAGES_PER_MINUTE", default=60)
+VISITOR_PAGES_PER_HOUR = env.int("VISITOR_PAGES_PER_HOUR", default=600)
+VISITOR_DOWNLOADS_PER_HOUR = env.int("VISITOR_DOWNLOADS_PER_HOUR", default=10)
+# crawlers may read only what robots.txt allows (community_insights/crawler_guard.py): the user
+# agents of crawlers, and of the link previews of chats, which may read every page; "" for none
+CRAWLER_AGENTS = env("CRAWLER_AGENTS", default=r"bot|crawl|spider|indexer|scraper|slurp")
+LINK_PREVIEW_AGENTS = env(
+    "LINK_PREVIEW_AGENTS",
+    default=r"facebookexternalhit|Twitterbot|Slackbot-LinkExpanding|Discordbot|LinkedInBot"
+    r"|TelegramBot|WhatsApp|Mastodon|Bluesky|redditbot|Iframely",
+)
 # pull requests and issues the projects of a user may hold, except administrators; 0: no limit
 USER_MAX_ITEMS = env.int("USER_MAX_ITEMS", default=100_000)
 FETCH_CONCURRENCY = env.int("FETCH_CONCURRENCY", default=4)  # jobs at the same time

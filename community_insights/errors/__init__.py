@@ -83,8 +83,10 @@ from .users import (
     UnknownEmailAddress,
     UserAdministrationError,
 )
+from .visitors import CrawlerRefused, VisitorDownloadsLimitReached, VisitorPagesLimitReached
 
 __all__ = [
+    "CrawlerRefused",
     "CannotRemoveOwnAdminAccess",
     "EmailAddressNotConfirmed",
     "ClassNameTaken",
@@ -150,7 +152,9 @@ __all__ = [
     "UnknownEmailAddress",
     "UserAdministrationError",
     "UserItemsLimitReached",
+    "VisitorDownloadsLimitReached",
     "VisitorLimitReached",
+    "VisitorPagesLimitReached",
     "WrongOperatorForText",
     "all_errors",
     "by_code",

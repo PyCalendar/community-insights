@@ -68,9 +68,9 @@ run: run-prepare  ## Run the server on $(PORT), fetches in a thread of it (FETCH
 	@PRODUCTION=false DEBUG=1 FETCH_WORKER=internal uv run python manage.py runserver "$(PORT)"
 
 .PHONY: test
-test: .venv  ## Run the Python tests, with coverage, and check that no migration is missing
+test: .venv  ## Run the Python tests in parallel (pytest-xdist, one process per CPU), with coverage, and check that no migration is missing
 	@uv run python manage.py makemigrations --check --dry-run
-	@uv run pytest --cov=community_insights --cov-branch --cov-report=xml --cov-report=term
+	@uv run pytest -n auto --cov=community_insights --cov-branch --cov-report=xml --cov-report=term
 
 .PHONY: test-performance
 test-performance: .venv  ## Measure the speed: statistics on large made up data, and reading GitHub with $$GITHUB_TOKEN

@@ -31,6 +31,19 @@ def _settings(settings, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _one_window_of_limits(monkeypatch):
+    """django-ratelimit counts in windows of a minute or an hour: its clock stands, so that the
+    requests of a test are not split by the end of a window, which happened with pytest -n."""
+    from types import SimpleNamespace
+
+    import django_ratelimit.core
+
+    # only the clock of django-ratelimit; tests may move it on with django_ratelimit.core.time.time
+    clock = SimpleNamespace(time=lambda: 1_800_000_000.0)
+    monkeypatch.setattr(django_ratelimit.core, "time", clock)
+
+
+@pytest.fixture(autouse=True)
 def _english():
     """Each test starts in English; a request in German does not change the next test."""
     translation.activate("en")

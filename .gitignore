@@ -18,3 +18,5 @@ __pycache__/
 /.claude/settings.local.json
 /.cache/
 /CLAUDE.local.md
+sencho-token.txt
+

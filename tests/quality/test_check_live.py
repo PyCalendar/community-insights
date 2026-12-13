@@ -1,5 +1,7 @@
 """make check-live: the walk through a live site, here against the site of the tests."""
 
+import re
+
 import httpx
 import pytest
 
@@ -10,6 +12,18 @@ from scripts.check_live import LiveCheck
 pytestmark = pytest.mark.django_db
 
 SIGN_IN_PAGE = "/accounts/login/"
+VISITOR = "198.51.100.9"  # the address of the check
+
+
+@pytest.fixture(autouse=True)
+def _visitor(settings):
+    """The check comes through one proxy, and its counts start at 0."""
+    from django.core.cache import cache
+
+    settings.TRUSTED_PROXIES = 1
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture
@@ -41,7 +55,12 @@ def django_transport(client, answers=None):
         waiting = (answers or {}).get(request.url.path)
         if waiting:
             return waiting.pop(0) if len(waiting) > 1 else waiting[0]
-        answer = client.get(path)
+        # as behind the nginx of the container, from a public address
+        answer = client.get(
+            path,
+            HTTP_USER_AGENT=request.headers.get("user-agent", ""),
+            HTTP_X_FORWARDED_FOR=VISITOR,
+        )
         body = b"".join(answer.streaming_content) if answer.streaming else answer.content
         return httpx.Response(answer.status_code, headers=dict(answer.items()), content=body)
 
@@ -74,12 +93,17 @@ def test_the_site_of_the_tests_passes(world, client, capsys):
     """Every public page, the pages of a public repository, robots.txt and the errors."""
     live = check(client)
     assert live.run() == 0, live.failures
-    assert "scope /s/o~r/" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "scope /s/o~r/" in out
     for page in ("/", "/explore/", "/about/", "/robots.txt", SIGN_IN_PAGE):
         assert live.checked[page] == 200, page
     for page in ("/s/o~r/", "/s/o~r/trends/?last=30", "/s/o~r/chart/trend-pr.svg?last=30"):
         assert live.checked[page] == 200, page
     assert live.checked["/badge/s/o~r.svg"] == 200
+    assert "ok   403 /s/o~r/ (crawler)" in out
+    assert "ok   200 /about/ (crawler)" in out
+    assert "data/nothing.csv (limit after 11, counted 198.51.100.9)" in out
+    assert re.search(r"~nothing/ \(limit after \d+, counted 198\.51\.100\.9\)", out)
 
 
 def test_it_waits_while_the_site_starts(world, client):
@@ -153,3 +177,27 @@ def test_a_page_that_stays_busy_fails(world, client):
     live = check(client, {"/s/o~r/replies/": [httpx.Response(502)]})
     live.check_page("/s/o~r/replies/")
     assert live.failures == ["FAIL 502 /s/o~r/replies/  (expected 200)"]
+
+
+def test_a_limit_that_counts_the_proxy_fails(world, client, settings):
+    """Without the address of the visitor, all visitors would share one limit."""
+    settings.TRUSTED_PROXIES = 0  # the site counts 127.0.0.1, which it does not limit
+    live = check(client)
+    live.check_pages_limit()
+    assert "expected 429 within 150 requests" in live.failures[0]
+
+
+def test_a_page_of_a_limit_that_names_a_proxy_fails(world, client):
+    """A 429 that counted the address of a proxy is a failure."""
+    page = '<code class="visitor-address">172.20.0.5</code> VisitorPagesLimitReached'
+    answer = httpx.Response(429, text=page, headers={"Retry-After": "60"})
+    live = check(client, {"/s/x~y/": [answer]})
+    live.check_limit("/s/x~y/", "VisitorPagesLimitReached")
+    assert "counted 172.20.0.5: the proxies do not name the visitor" in live.failures[0]
+
+
+def test_a_crawler_that_reads_the_statistics_fails(world, client):
+    """Without the guard, the crawler would read the statistics."""
+    live = check(client, {"/s/o~r/": [httpx.Response(200, text="statistics")]})
+    live.check_crawlers()
+    assert live.failures == ["FAIL 200 /s/o~r/ (crawler)  (expected 403)"]

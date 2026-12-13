@@ -39,7 +39,7 @@ Run what the CI runs, with the same commands:
 
 .. code-block:: bash
 
-    make test               # Python, with pytest and coverage
+    make test               # Python, with pytest and coverage, in parallel (pytest-xdist)
     make test-js            # the JavaScript, with node and jsdom
     make test-browser       # the website in Firefox, with Playwright
     WINDOW=375x812 make test-browser   # the same at the size of a phone

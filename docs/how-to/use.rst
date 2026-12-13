@@ -15,6 +15,19 @@ With an account you can also keep projects, add your own tokens, save queries an
 
 Signed in, the button **Account** at the top opens a menu with your pages: **Dashboard**, **Explore**, **Messages** and **Downloads**; **Profile**, **GitHub access** and **Classes**; for administrators **Cache**, **Admin** and **Users** (see :doc:`users`); and **Sign out**.
 
+.. _crawlers-and-limits:
+
+Crawlers and limits
+===================
+
+The statistics are computed on each request, so programs that read the whole site would slow it down for everybody. People who are signed in are never limited. For visitors without an account:
+
+- **Crawlers** may read only what ``/robots.txt`` allows: the start page, **Explore**, **About** and the badges. A client whose user agent names a crawler, such as ``bot``, ``crawler``, ``spider`` or ``indexer``, gets *Crawlers may not read this page* (403) for the other pages. The link previews of chats and social networks, such as Slack, Discord or Mastodon, still work.
+- **Pages**: each address may open 60 pages a minute and 600 an hour. Charts, badges, the progress of fetches and the pages to sign in do not count.
+- **Downloads**: each address may download 10 tables an hour (CSV, JSON, Parquet or ODS).
+
+A visitor over a limit gets *Too many pages from this address* or *Too many downloads from this address* (429), with the address that was counted and a link to sign in. The administrators of a site can change the limits, see :doc:`/reference/configuration`.
+
 Add projects
 ============
 

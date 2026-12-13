@@ -13,11 +13,19 @@ The check
    only one, as each statistic is computed on request;
 4. checks that robots.txt keeps crawlers away from the statistics;
 5. checks that errors get the pages of the site: a missing page is 404, not 500, and the
-   pages of signed in people ask to sign in.
+   pages of signed in people ask to sign in;
+6. checks that a crawler gets 403 for the statistics, which robots.txt forbids, and may read
+   About;
+7. checks the limits of visitors: first it downloads a table that does not exist, last it
+   opens a page that does not exist, each until the site answers 429, which names the address
+   it counted; that address must be the public one of the check, not the one of a proxy, or
+   all visitors would share one limit. The address of the check may then open no pages for a
+   minute.
 
-It only reads.
+It only reads; the limits count missing pages, so nothing is computed.
 """
 
+import ipaddress
 import os
 import re
 import sys
@@ -59,6 +67,38 @@ BUSY = (502, 503, 504)
 # seconds between tries: after a release, two deploys follow each other and the first pages
 # load the libraries of the statistics while the fetch worker reads what is new
 RETRY_PAUSE = 30
+# the user agent of the crawler that read the statistics of insight.pycal.org, 2026-12-12
+CRAWLER = "meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
+# requests until the site must answer 429: more than the pages of a minute (60) and the
+# downloads of an hour (10) of a visitor, also when a window of the counts ends between
+LIMIT_TRIES = 150
+# the address the site counted, in its page of a limit
+COUNTED = re.compile(r'class="visitor-address">([^<]+)<')
+# the networks of proxies: an address counted from them means the proxies name no visitor
+PROXIES = [
+    ipaddress.ip_network(network)
+    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "::1/128")
+]
+
+
+def of_proxy(address: str) -> bool:
+    """Whether an address is of a proxy in a private network, or none.
+
+    Args:
+        address: The address.
+
+    Returns:
+        True for private networks and what is no address.
+
+    Examples:
+        >>> of_proxy("172.20.0.5"), of_proxy("198.51.100.9"), of_proxy("")
+        (True, False, True)
+    """
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return True
+    return any(found in network for network in PROXIES if network.version == found.version)
 
 
 class LiveCheck:
@@ -85,6 +125,7 @@ class LiveCheck:
         self.wait = wait
         self.commit = commit
         self.failures: list[str] = []
+        self.scope = ""
         self.checked: dict[str, int] = {}
 
     def report(self, ok: bool, status: int | str, path: str, note: str = "") -> None:
@@ -101,11 +142,12 @@ class LiveCheck:
         if not ok:
             self.failures.append(line)
 
-    def get(self, path: str) -> httpx.Response:
+    def get(self, path: str, agent: str = "") -> httpx.Response:
         """GET a page of the site, without following redirects.
 
         Args:
             path: The path, such as ``/about/``.
+            agent: The user agent to send, "" for that of httpx.
 
         Returns:
             The answer; one with the status 599 and the reason if there was none after
@@ -117,7 +159,7 @@ class LiveCheck:
         answer = None
         for attempt in range(TRIES):
             try:
-                answer = self.client.get(address)
+                answer = self.client.get(address, headers={"User-Agent": agent} if agent else None)
                 if answer.status_code not in BUSY:
                     return answer
                 reason = f"busy: {answer.status_code}"
@@ -246,7 +288,7 @@ class LiveCheck:
         if not found:
             self.report(False, "-", "/explore/", "no public repository to open")
             return
-        scope = found.group(1)
+        scope = self.scope = found.group(1)
         print(f"scope /s/{scope}/", flush=True)
         for page in SCOPE_PAGES:
             self.check_page(f"/s/{scope}/{page}")
@@ -293,6 +335,52 @@ class LiveCheck:
             self.expect(path, 302)
         self.expect("/s/1/", 302, public=True)  # or the public page of its repositories
 
+    def check_crawlers(self) -> None:
+        """A crawler gets 403 for the statistics, which robots.txt forbids, and reads About."""
+        scope = self.scope or "o~r"
+        refused = self.get(f"/s/{scope}/", agent=CRAWLER)
+        ok = refused.status_code == 403 and "CrawlerRefused" in refused.text
+        self.report(ok, refused.status_code, f"/s/{scope}/ (crawler)", "" if ok else "expected 403")
+        allowed = self.get("/about/", agent=CRAWLER)
+        ok = allowed.status_code == 200
+        self.report(ok, allowed.status_code, "/about/ (crawler)", "" if ok else "expected 200")
+
+    def check_limit(self, path: str, error: str) -> None:
+        """Open a page until the site answers 429; it must name a public address.
+
+        Args:
+            path: The page, one that does not exist, so that nothing is computed.
+            error: The name of the error the page of 429 must link to.
+        """
+        for tries in range(1, LIMIT_TRIES + 1):
+            response = self.get(path)
+            if response.status_code == 429:
+                break
+        else:
+            note = f"expected 429 within {LIMIT_TRIES} requests"
+            self.report(False, response.status_code, f"{path} (limit)", note)
+            return
+        found = COUNTED.search(response.text)
+        address = found.group(1) if found else ""
+        if error not in response.text or "Retry-After" not in response.headers:
+            self.report(False, 429, f"{path} (limit)", f"expected the page of {error}")
+        elif of_proxy(address):
+            note = f"counted {address or 'no address'}: the proxies do not name the visitor"
+            self.report(False, 429, f"{path} (limit)", note)
+        else:
+            self.report(True, 429, f"{path} (limit after {tries}, counted {address})")
+
+    def check_downloads_limit(self) -> None:
+        """The limit of downloads of visitors; first, before the pages count up to their limit."""
+        unknown = uuid.uuid4().hex[:12]
+        path = f"/s/nobody-{unknown}~nothing/data/nothing.csv"
+        self.check_limit(path, "VisitorDownloadsLimitReached")
+
+    def check_pages_limit(self) -> None:
+        """The limit of pages of visitors; last, as it refuses the check for a minute."""
+        unknown = uuid.uuid4().hex[:12]
+        self.check_limit(f"/s/nobody-{unknown}~nothing/", "VisitorPagesLimitReached")
+
     def run(self) -> int:
         """Check the site.
 
@@ -302,9 +390,12 @@ class LiveCheck:
         print(f"Checking {self.url}", flush=True)
         if not self.wait_until_up():
             return 1
+        self.check_downloads_limit()
         self.check_scope(self.walk())
         self.check_robots()
         self.check_errors()
+        self.check_crawlers()
+        self.check_pages_limit()
         print(f"{len(self.checked)} public pages, {len(self.failures)} failures", flush=True)
         for line in self.failures:
             print(line, flush=True)

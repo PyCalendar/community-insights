@@ -77,12 +77,18 @@ The application reads its settings from environment variables. With Docker, put 
    * - ``VISITOR_SUBMITS_PER_HOUR``, ``VISITOR_FETCHES_PER_HOUR``
      - ``10``, ``5``
      - How many repositories a visitor without an account may add, and how many fetches start, per address and hour. Visitors share the tokens people donated, so one visitor cannot use them all up. ``0`` for no limit. People with an account have no such limit. ``django-ratelimit`` counts them in the cache (``CACHE_URL``), in windows of an hour; behind proxies, set ``TRUSTED_PROXIES`` so that the address of the visitor is counted, not that of the proxy.
+   * - ``VISITOR_PAGES_PER_MINUTE``, ``VISITOR_PAGES_PER_HOUR``, ``VISITOR_DOWNLOADS_PER_HOUR``
+     - ``60``, ``600``, ``10``
+     - How many pages a visitor without an account may open per address and minute and per hour, and how many tables they may download per hour, see :ref:`crawlers-and-limits`. Charts, badges, polls of progress and the pages to sign in do not count. ``0`` for no limit. People with an account have no such limit. Addresses of private networks, such as ``172.20.0.5``, are not counted: they are those of proxies that do not name the visitor. Over a limit the site answers 429 with the address it counted.
+   * - ``CRAWLER_AGENTS``, ``LINK_PREVIEW_AGENTS``
+     - ``bot|crawl|spider|indexer|scraper|slurp``, the link previews of Facebook, X, Slack, Discord, LinkedIn, Telegram, WhatsApp, Mastodon, Bluesky, Reddit and Iframely
+     - Regular expressions, ignoring case, of user agents. A crawler, which matches the first and not the second, gets 403 for the pages ``robots.txt`` forbids, even if it does not read ``robots.txt``. ``""`` for none.
    * - ``USER_MAX_ITEMS``
      - ``100000``
      - How many pull requests and issues the repositories of the projects of an account may hold; a fetch that would add more is refused. Administrators have no limit. ``0`` for no limit.
    * - ``TRUSTED_PROXIES``
      - ``0`` (development), ``1`` (the image)
-     - How many proxies in front of the site add the address they were reached from to ``X-Forwarded-For``. The address of a visitor is the one the outermost of them added. The image has nginx in front: ``1``. Behind one more proxy with TLS, set ``2``. A number too high lets visitors choose their address.
+     - How many proxies in front of the site add the address they were reached from to ``X-Forwarded-For``. The address of a visitor is the one the outermost of them added. The image has nginx in front: ``1``. That nginx already takes the address of the visitor from proxies in private networks (``10.0.0.0/8``, ``172.16.0.0/12``, ``192.168.0.0/16``), such as a proxy with TLS in the same Docker network, so ``1`` is right for them, too. Behind a proxy with a public address, set ``2``. A number too high lets visitors choose their address.
    * - ``ACCOUNT_EMAIL_VERIFICATION``
      - ``optional``
      - ``none``, ``optional`` or ``mandatory``: whether people must confirm their email address.

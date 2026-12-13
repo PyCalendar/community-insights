@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: community-insights\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 14:02+0000\n"
+"POT-Creation-Date: 2026-12-13 19:30+0000\n"
 "PO-Revision-Date: 2026-11-03 12:00+0000\n"
 "Last-Translator: Claude Opus 5.5 <noreply@anthropic.com>\n"
 "Language-Team: Spanish\n"
@@ -369,6 +369,18 @@ msgstr "Ninguna cuenta con esta dirección de correo"
 
 msgid "Email address not confirmed"
 msgstr "Dirección de correo sin confirmar"
+
+msgid "Crawlers may not read this page"
+msgstr "Los rastreadores no pueden leer esta página"
+
+msgid "Crawlers and limits"
+msgstr "Rastreadores y límites"
+
+msgid "Too many pages from this address"
+msgstr "Demasiadas páginas desde esta dirección"
+
+msgid "Too many downloads from this address"
+msgstr "Demasiadas descargas desde esta dirección"
 
 #, python-format
 msgid "There is no table %(name)s."
@@ -2684,6 +2696,13 @@ msgstr ""
 "proyecto o sus repositorios públicos."
 
 #, python-format
+msgid ""
+"Counted for the address <code class=\"visitor-address\">%(address)s</code>."
+msgstr ""
+"Contado para la dirección <code class=\"visitor-"
+"address\">%(address)s</code>."
+
+#, python-format
 msgid "Replies of contributors to %(title)s"
 msgstr "Respuestas de los contribuidores a %(title)s"
 
@@ -3624,6 +3643,22 @@ msgstr "%(name)s es administrador."
 #, python-format
 msgid "%(name)s is no administrator any more."
 msgstr "%(name)s ya no es administrador."
+
+#, python-format
+msgid ""
+"Visitors may download %(times)s tables per hour. Sign in, or wait for the "
+"next hour."
+msgstr ""
+"Los visitantes pueden descargar %(times)s tablas por hora. Inicie sesión o "
+"espere a la próxima hora."
+
+#, python-format
+msgid ""
+"Visitors may open %(minute)s pages per minute and %(hour)s per hour. Sign "
+"in, or wait a little."
+msgstr ""
+"Los visitantes pueden abrir %(minute)s páginas por minuto y %(hour)s por "
+"hora. Inicie sesión o espere un poco."
 
 #, python-format
 msgid ""

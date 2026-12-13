@@ -14,7 +14,8 @@ ENV THREADS=4
 ENV FETCH_WORKER=external-http-container
 ENV DATA_DIR=/app/data
 ENV PYTHONUNBUFFERED=true
-# the nginx of the container adds the address of the visitor to X-Forwarded-For
+# the nginx of the container adds the address of the visitor to X-Forwarded-For; it takes the
+# address from the proxies in private networks in front of it (docker/nginx.conf)
 ENV TRUSTED_PROXIES=1
 
 # nginx in front of gunicorn serves the static files (docker/nginx.conf)
