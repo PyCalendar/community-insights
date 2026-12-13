@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.8.1 (2026-12-13)
+------------------
+
+Bug fixes
+~~~~~~~~~
+
+- Django 5.2.20, which fixes the critical CVE-2026-132092; the image of 0.8.0 was not published.
+
+
 0.8.0 (2026-12-13)
 ------------------
 
