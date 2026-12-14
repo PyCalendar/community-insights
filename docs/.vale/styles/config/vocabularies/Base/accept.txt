@@ -60,3 +60,4 @@ facto
 Tyrol
 Bluesky
 Iframely
+Wget

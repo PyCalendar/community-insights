@@ -128,7 +128,7 @@ Put a reverse proxy with TLS in front, such as Caddy or nginx, and set in ``.env
     ALLOWED_HOSTS=community.example.org
     CSRF_TRUSTED_ORIGINS=https://community.example.org
 
-The proxy must send ``X-Forwarded-Proto`` and ``X-Forwarded-For``. The image counts its own nginx as one proxy (``TRUSTED_PROXIES=1``). That nginx believes ``X-Forwarded-For`` from proxies in private networks, such as one in the same Docker network, so the limits of visitors count their address. With a proxy at a public address in front, set ``TRUSTED_PROXIES=2``. The log of the container shows each request with the address of the visitor, the proxy, the seconds it took and the user agent. Change the callback URL of the OAuth app to the new address.
+The proxy must send ``X-Forwarded-Proto`` and ``X-Forwarded-For``. The site believes ``X-Forwarded-For`` from proxies in private networks, such as the nginx of the image and a proxy in the same Docker network, so the limits of visitors count their address. A proxy at a public address is not supported: the limits would count it. The log of the container shows each request with the address of the visitor, the proxy, the seconds it took and the user agent. Change the callback URL of the OAuth app to the new address.
 
 Keep it up to date
 ==================

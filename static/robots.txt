@@ -13,3 +13,4 @@ Disallow: /explore/submit/
 Disallow: /i18n/
 Disallow: /jsi18n/
 Disallow: /tz_detect/
+Disallow: /waf/

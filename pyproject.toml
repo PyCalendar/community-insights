@@ -33,12 +33,12 @@ dependencies = [
     "gql>=4.4.0",
     "django-htmx>=1.29.0",
     "pip-licenses>=5.5.5",
-    "django-ratelimit>=4.1.0",
     "anybadge>=1.16.0",
     "aiolimiter>=1.2",
     "httpx>=0.28.1",
     "pillow>=11",
     "babel>=2.18",
+    "django-slow-bot-visitors==0.4.1",
 ]
 
 [build-system]
@@ -80,6 +80,7 @@ docs = [
 [dependency-groups]
 dev = [
     "django-debug-toolbar>=8.0.0",
+    "django-slow-bot-visitors[test]==0.4.1",
     "django-types>=0.24.0",
     "factory-boy>=3.3.3",
     "polib>=1.2.0",

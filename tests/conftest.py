@@ -32,15 +32,19 @@ def _settings(settings, tmp_path):
 
 @pytest.fixture(autouse=True)
 def _one_window_of_limits(monkeypatch):
-    """django-ratelimit counts in windows of a minute or an hour: its clock stands, so that the
-    requests of a test are not split by the end of a window, which happened with pytest -n."""
+    """The limits of visitors count in windows of a minute or an hour: their clock stands, so
+    that the requests of a test are not split by the end of a window, which happened with
+    pytest -n. Each test starts with no counts."""
     from types import SimpleNamespace
 
-    import django_ratelimit.core
+    from django.core.cache import caches
+    from django_slow_bot_visitors import counter
 
-    # only the clock of django-ratelimit; tests may move it on with django_ratelimit.core.time.time
-    clock = SimpleNamespace(time=lambda: 1_800_000_000.0)
-    monkeypatch.setattr(django_ratelimit.core, "time", clock)
+    # only the clock of the counts; tests may move it on with counter.time.time
+    monkeypatch.setattr(counter, "time", SimpleNamespace(time=lambda: 1_800_000_000.0))
+    caches["bots"].clear()
+    yield
+    caches["bots"].clear()
 
 
 @pytest.fixture(autouse=True)

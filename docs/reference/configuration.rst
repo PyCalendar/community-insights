@@ -76,19 +76,31 @@ The application reads its settings from environment variables. With Docker, put 
      - Where the fetch worker runs, see :ref:`worker-modes`: ``internal`` (a thread of the web process), ``external-http-container`` (a process of its own in the web container), ``external-separate-container`` (only the ``worker`` service of the compose file; the web container runs none), ``inline`` (in the request, for tests). Another value stops the start with an error.
    * - ``VISITOR_SUBMITS_PER_HOUR``, ``VISITOR_FETCHES_PER_HOUR``
      - ``10``, ``5``
-     - How many repositories a visitor without an account may add, and how many fetches start, per address and hour. Visitors share the tokens people donated, so one visitor cannot use them all up. ``0`` for no limit. People with an account have no such limit. ``django-ratelimit`` counts them in the cache (``CACHE_URL``), in windows of an hour; behind proxies, set ``TRUSTED_PROXIES`` so that the address of the visitor is counted, not that of the proxy.
+     - How many repositories a visitor without an account may add, and how many fetches start, per address and hour. Visitors share the tokens people donated, so one visitor cannot use them all up. ``0`` for no limit. People with an account have no such limit. ``django-slow-bot-visitors`` counts them (in Redis, ``REDIS_URL``), in windows of an hour, per address behind the proxies of private networks.
    * - ``VISITOR_PAGES_PER_MINUTE``, ``VISITOR_PAGES_PER_HOUR``, ``VISITOR_DOWNLOADS_PER_HOUR``
      - ``60``, ``600``, ``10``
-     - How many pages a visitor without an account may open per address and minute and per hour, and how many tables they may download per hour, see :ref:`crawlers-and-limits`. Charts, badges, polls of progress and the pages to sign in do not count. ``0`` for no limit. People with an account have no such limit. Addresses of private networks, such as ``172.20.0.5``, are not counted: they are those of proxies that do not name the visitor. Over a limit the site answers 429 with the address it counted.
+     - How many pages a visitor without an account may open per address and minute and per hour, and how many tables they may download per hour, see :ref:`crawlers-and-limits`. Charts, badges, polls of progress and the pages to sign in do not count. ``0`` for no limit. People with an account have no such limit. Addresses of private networks, such as ``172.20.0.5``, are not counted: they are those of proxies that do not name the visitor. The address is that behind the proxies of private networks, such as the nginx of the image and a proxy with TLS in the same Docker network. Over a limit the site answers 429 with the address it counted.
    * - ``CRAWLER_AGENTS``, ``LINK_PREVIEW_AGENTS``
-     - ``bot|crawl|spider|indexer|scraper|slurp``, the link previews of Facebook, X, Slack, Discord, LinkedIn, Telegram, WhatsApp, Mastodon, Bluesky, Reddit and Iframely
-     - Regular expressions, ignoring case, of user agents. A crawler, which matches the first and not the second, gets 403 for the pages ``robots.txt`` forbids, even if it does not read ``robots.txt``. ``""`` for none.
+     - ``bot|crawl|spider|slurp|indexer|scraper|archiver|scrapy``; the link previews of Facebook, X, Slack, Discord, LinkedIn, Telegram, WhatsApp, Mastodon, Bluesky, Reddit, Iframely and Matrix, and programs: curl, Wget, Python's ``requests``, ``httpx``, ``aiohttp`` and ``urllib``, Go
+     - Regular expressions, ignoring case, of user agents. A crawler, which ``django-waf`` classifies as one or which matches the first, gets 403 for the pages ``robots.txt`` forbids, even if it does not read ``robots.txt``. The second passes: link previews and the programs that download the tables, which the limits count. ``""`` for none.
+   * - ``REDIS_URL``
+     - none; ``redis://redis:6379/0`` in ``docker-compose.yml``
+     - Redis for the counts of the limits of visitors, shared by all processes, and for ``django-waf``. Without it, the limits count in the memory of the web process and ``django-waf`` is off. The compose file starts Redis in memory only (64 MB), on a network of its own without the internet.
+   * - ``DJANGO_WAF_ENABLED``
+     - ``true`` (with ``REDIS_URL``)
+     - ``django-waf``: rules that block or challenge addresses, networks and agents, scores of suspicious requests, and the detection of crawlers in its log. It sends visitors it doubts to a puzzle in JavaScript (``/waf/challenge/``) before pages, never before badges, charts, downloads and JSON. People who are signed in pass. ``false`` turns it off; the limits stay.
+   * - ``DJANGO_WAF_RATE_LIMIT_BURST``, ``DJANGO_WAF_RATE_LIMIT_PER_MINUTE``, ``DJANGO_WAF_RATE_LIMIT_PER_5MIN``
+     - ``50``, ``600``, ``2000``
+     - Requests per address that ``django-waf`` allows to visitors without an account, of everything, also of charts and badges: per second, minute and 5 minutes. A page of statistics loads a dozen charts at once. Over them: *Too many requests in a short time* (429).
+   * - ``DJANGO_WAF_SIGNING_KEY``
+     - generated into ``DATA_DIR``
+     - The key that signs the cookie of a solved challenge.
+   * - ``DJANGO_WAF_LOG_RETENTION_DAYS``
+     - ``7``
+     - Days that ``django-waf`` keeps refused requests, with their addresses, in its log; the fetch worker deletes older ones.
    * - ``USER_MAX_ITEMS``
      - ``100000``
      - How many pull requests and issues the repositories of the projects of an account may hold; a fetch that would add more is refused. Administrators have no limit. ``0`` for no limit.
-   * - ``TRUSTED_PROXIES``
-     - ``0`` (development), ``1`` (the image)
-     - How many proxies in front of the site add the address they were reached from to ``X-Forwarded-For``. The address of a visitor is the one the outermost of them added. The image has nginx in front: ``1``. That nginx already takes the address of the visitor from proxies in private networks (``10.0.0.0/8``, ``172.16.0.0/12``, ``192.168.0.0/16``), such as a proxy with TLS in the same Docker network, so ``1`` is right for them, too. Behind a proxy with a public address, set ``2``. A number too high lets visitors choose their address.
    * - ``ACCOUNT_EMAIL_VERIFICATION``
      - ``optional``
      - ``none``, ``optional`` or ``mandatory``: whether people must confirm their email address.

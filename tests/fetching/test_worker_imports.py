@@ -34,10 +34,13 @@ ALLOWED = {
     "django_bootstrap5",  # an app of the settings
     "django_filters",  # an app of the settings
     "django_htmx",  # a middleware of the settings
+    "django_slow_bot_visitors",  # an app of the settings; the worker runs django-waf's tasks
+    "django_waf",  # an app of the settings, the protection against bots
     "django_tables2",  # an app of the settings
     "dns",  # the check of email addresses of allauth
     "encrypted_fields",  # the encrypted tokens
     "environ",  # the settings
+    "redis",  # django-waf: its state and the counts of the limits of visitors
     "h11",  # httpx
     "health_check",  # an app of the settings
     "httpcore",  # httpx

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: community-insights\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 19:30+0000\n"
+"POT-Creation-Date: 2026-12-14 12:36+0000\n"
 "PO-Revision-Date: 2026-10-27 10:00+0000\n"
 "Last-Translator: Claude Opus 5.5 <noreply@anthropic.com>\n"
 "Language-Team: German\n"
@@ -382,6 +382,12 @@ msgstr "Zu viele Seiten von dieser Adresse"
 msgid "Too many downloads from this address"
 msgstr "Zu viele Downloads von dieser Adresse"
 
+msgid "Requests from this address are blocked"
+msgstr "Anfragen von dieser Adresse sind gesperrt"
+
+msgid "Too many requests in a short time"
+msgstr "Zu viele Anfragen in kurzer Zeit"
+
 #, python-format
 msgid "There is no table %(name)s."
 msgstr "Es gibt keine Tabelle %(name)s."
@@ -602,6 +608,34 @@ msgstr ""
 #, python-format
 msgid "Group by one of %(groups)s, not %(group)s."
 msgstr "Gruppiere nach einem von %(groups)s, nicht nach %(group)s."
+
+#, python-format
+msgid ""
+"Visitors may do this %(times)s times per hour. Sign up to use your own "
+"tokens, or wait for the next hour."
+msgstr ""
+"Besucher dürfen das %(times)s-mal pro Stunde. Registriere Dich, um Deine "
+"eigenen Tokens zu nutzen, oder warte auf die nächste Stunde."
+
+#, python-format
+msgid ""
+"Visitors may download %(times)s tables per hour. Sign in, or wait for the "
+"next hour."
+msgstr ""
+"Besucher dürfen %(times)s Tabellen pro Stunde herunterladen. Melden Sie sich"
+" an, oder warten Sie auf die nächste Stunde."
+
+#, python-format
+msgid ""
+"Visitors may open %(minute)s pages per minute and %(hour)s per hour. Sign "
+"in, or wait a little."
+msgstr ""
+"Besucher dürfen %(minute)s Seiten pro Minute und %(hour)s pro Stunde öffnen."
+" Melden Sie sich an, oder warten Sie ein wenig."
+
+#, python-format
+msgid "Wait %(seconds)s seconds, or sign in."
+msgstr "Warten Sie %(seconds)s Sekunden, oder melden Sie sich an."
 
 #, python-format
 msgid "CW %(week)s %(year)s"
@@ -3666,30 +3700,6 @@ msgstr "%(name)s ist Administrator."
 #, python-format
 msgid "%(name)s is no administrator any more."
 msgstr "%(name)s ist kein Administrator mehr."
-
-#, python-format
-msgid ""
-"Visitors may download %(times)s tables per hour. Sign in, or wait for the "
-"next hour."
-msgstr ""
-"Besucher dürfen %(times)s Tabellen pro Stunde herunterladen. Melden Sie sich"
-" an, oder warten Sie auf die nächste Stunde."
-
-#, python-format
-msgid ""
-"Visitors may open %(minute)s pages per minute and %(hour)s per hour. Sign "
-"in, or wait a little."
-msgstr ""
-"Besucher dürfen %(minute)s Seiten pro Minute und %(hour)s pro Stunde öffnen."
-" Melden Sie sich an, oder warten Sie ein wenig."
-
-#, python-format
-msgid ""
-"Visitors may do this %(times)s times per hour. Sign up to use your own "
-"tokens, or wait for the next hour."
-msgstr ""
-"Besucher dürfen das %(times)s-mal pro Stunde. Registriere Dich, um Deine "
-"eigenen Tokens zu nutzen, oder warte auf die nächste Stunde."
 
 #~ msgid "a reply names a commit"
 #~ msgstr "eine Antwort nennt einen Commit"

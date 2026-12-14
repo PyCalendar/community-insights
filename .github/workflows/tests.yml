@@ -308,7 +308,7 @@ jobs:
         run: make check-vendor
 
   docker:
-    name: Build, start and scan the Docker image (make docker-test, make docker-scan)
+    name: Build, start and scan the Docker image (make docker-test, make docker-compose-test, make docker-scan)
     runs-on: ubuntu-latest
     steps:
       - name: Check out the code
@@ -317,6 +317,9 @@ jobs:
           persist-credentials: false
       - name: Run make docker-test
         run: make docker-test
+      # docker-compose.yml with this image and Redis on its own network
+      - name: Run make docker-compose-test
+        run: make docker-compose-test
       - name: Scan the image with Trivy (make docker-scan)
         run: make docker-scan
 

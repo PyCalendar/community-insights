@@ -54,3 +54,35 @@ class VisitorDownloadsLimitReached(CommunityError):
     title = _("Too many downloads from this address")
     guide = "how-to/use.html#crawlers-and-limits"
     guide_title = _("Crawlers and limits")
+
+
+class VisitorBlocked(CommunityError):
+    """A rule of the protection against bots blocks requests from this address or agent.
+
+    django-waf blocks addresses, networks and agents that attacked the site or
+    read it like a crawler on many addresses; such rules expire after a day.
+    People who are signed in are never blocked: sign in. If you think the block
+    is a mistake, report it with "Report a bug".
+
+    Crawlers and limits: :doc:`/how-to/use`.
+    """
+
+    title = _("Requests from this address are blocked")
+    guide = "how-to/use.html#crawlers-and-limits"
+    guide_title = _("Crawlers and limits")
+
+
+class VisitorRequestsLimitReached(CommunityError):
+    """This address sent more requests than django-waf allows in a short time.
+
+    Besides the limits of pages and downloads, django-waf limits how many
+    requests an address may send per second and minute, which a person in a
+    browser does not reach. Wait as long as the page says, or sign in: people
+    with an account have no such limit.
+
+    Crawlers and limits: :doc:`/how-to/use`.
+    """
+
+    title = _("Too many requests in a short time")
+    guide = "how-to/use.html#crawlers-and-limits"
+    guide_title = _("Crawlers and limits")

@@ -1,6 +1,7 @@
 """Where and how many fetch jobs run: FETCH_WORKER and FETCH_CONCURRENCY."""
 
 import asyncio
+import logging
 import threading
 import time
 
@@ -13,6 +14,8 @@ from ..cleanup import after_fetching, clean_up_daily
 from . import jobs, modes
 from .runner import JobRunner
 
+log = logging.getLogger(__name__)
+
 SLEEP = 2.0  # seconds between looks at an empty queue
 LOOK_FOR_STALE = 60.0  # seconds between looks for jobs left running by a stopped process
 
@@ -20,12 +23,33 @@ _thread: threading.Thread | None = None
 _lock = threading.Lock()
 
 
+def bot_tasks() -> list[str]:
+    """Run the regular tasks of django-waf that are due, such as finding crawlers in its log.
+
+    django-slow-bot-visitors runs them without Celery; Redis remembers when each ran. Without
+    Redis, django-waf is off and nothing runs. A task that fails is logged, the fetches go on.
+
+    Returns:
+        The names of the tasks that ran.
+    """
+    if not settings.DJANGO_WAF_ENABLED:
+        return []
+    from django_slow_bot_visitors.schedule import Schedule
+
+    try:
+        return Schedule(cache="bots").run_due()
+    except Exception:
+        log.exception("the tasks of the protection against bots failed")
+        return []
+
+
 async def work_async(once: bool = False, make_client=None) -> int:
     """Run the queued jobs, highest priority first.
 
     Run jobs, highest priority first, up to FETCH_CONCURRENCY at the same time; with once, until
     the queue is empty. Every minute, jobs left running by a stopped process, such as one a
-    deploy restarted, go back to the queue (``jobs.requeue_stale``).
+    deploy restarted, go back to the queue (``jobs.requeue_stale``), and the regular tasks of the
+    protection against bots run when they are due (``bot_tasks``).
 
     Args:
         once: True to stop when the queue is empty, False to wait for more jobs.
@@ -43,6 +67,7 @@ async def work_async(once: bool = False, make_client=None) -> int:
         if looked is None or time.monotonic() - looked >= LOOK_FOR_STALE:
             looked = time.monotonic()
             await sync_to_async(jobs.requeue_stale)()
+            await sync_to_async(bot_tasks)()
         while len(running) < concurrency:
             job = await sync_to_async(jobs.claim_next)()
             if job is None:

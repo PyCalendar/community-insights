@@ -245,6 +245,22 @@ docker-test: docker-build  ## Run the container with ALLOWED_HOSTS: Docker sees 
 		docker inspect -f '{{json .State.Health.Log}}' community-insights-test; }; \
 	docker rm -f community-insights-test >/dev/null; [ "$$healthy" = yes ]
 
+COMPOSE_TEST = docker compose -p community-insights-compose-test
+.PHONY: docker-compose-test
+docker-compose-test: docker-build  ## Start docker-compose.yml with this image: Redis counts the visitors, without a port outside and without the internet
+	@d=$$(mktemp -d) && cp docker-compose.yml $$d/ \
+		&& printf 'PRODUCTION=false\nALLOWED_HOSTS=localhost,community.example.org\n' > $$d/.env \
+		&& sed -i 's|image: ghcr.io/pycalendar/community-insights:stable.*|image: community-insights|; s|"5000:5000"|"5098:5000"|' $$d/docker-compose.yml \
+		&& cd $$d && $(COMPOSE_TEST) up -d --wait --wait-timeout 300 \
+		&& curl -sf -H "X-Forwarded-For: 203.0.113.9" http://localhost:5098/about/ >/dev/null \
+		&& $(COMPOSE_TEST) exec -T redis redis-cli --scan --pattern '*slow-bot-visitors:pages-minute*' | grep -q . \
+		&& echo "Redis counts the visitors" \
+		&& ! $(COMPOSE_TEST) port redis 6379 >/dev/null 2>&1 && echo "Redis has no port outside" \
+		&& ! $(COMPOSE_TEST) exec -T redis wget -q -T 5 -O /dev/null http://1.1.1.1/ 2>/dev/null \
+		&& echo "Redis has no internet" && ok=yes; \
+	[ "$$ok" = yes ] || $(COMPOSE_TEST) -f $$d/docker-compose.yml logs; \
+	$(COMPOSE_TEST) -f $$d/docker-compose.yml down -v >/dev/null 2>&1; [ "$$ok" = yes ]
+
 TRIVY = aquasec/trivy:0.58.1
 .PHONY: docker-scan
 docker-scan: docker-build  ## Scan the image with Trivy: fails on critical vulnerabilities that have a fix

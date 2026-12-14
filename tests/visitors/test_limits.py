@@ -3,9 +3,9 @@
 import pytest
 from django.core.cache import cache
 from django.test import RequestFactory
+from django_slow_bot_visitors.address import ClientAddress
 
 from community_insights.models import FetchJob, Repository
-from community_insights.visitor_limit import client_address
 
 from ..fakes import FakeClient, item, repo
 
@@ -14,11 +14,10 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(autouse=True)
 def _limits(settings):
-    """Small limits for visitors, an empty cache, and one trusted proxy."""
+    """Small limits for visitors, an empty cache."""
     cache.clear()
     settings.VISITOR_SUBMITS_PER_HOUR = 2
     settings.VISITOR_FETCHES_PER_HOUR = 1
-    settings.TRUSTED_PROXIES = 1
     yield
     cache.clear()
 
@@ -78,32 +77,30 @@ def test_no_limit_with_zero(world, client, github, settings):
 
 
 @pytest.mark.parametrize(
-    ("forwarded", "proxies", "address"),
+    ("peer", "forwarded", "address"),
     [
-        ("", 0, "10.0.0.1"),
-        ("", 1, "10.0.0.1"),
-        ("203.0.113.1", 1, "203.0.113.1"),
-        ("6.6.6.6, 203.0.113.1", 1, "203.0.113.1"),  # the first one can be made up
-        ("6.6.6.6, 203.0.113.1, 10.1.1.1", 2, "203.0.113.1"),  # behind a TLS proxy
-        (" , 203.0.113.1", 1, "203.0.113.1"),
+        ("127.0.0.1", "", "127.0.0.1"),
+        ("127.0.0.1", "203.0.113.1", "203.0.113.1"),
+        ("127.0.0.1", "6.6.6.6, 203.0.113.1", "203.0.113.1"),  # the first one can be made up
+        ("127.0.0.1", "6.6.6.6, 203.0.113.1, 172.20.0.5", "203.0.113.1"),  # behind Caddy
+        ("198.51.100.1", "6.6.6.6", "198.51.100.1"),  # no trusted proxy: its word does not count
     ],
 )
-def test_the_address_of_the_visitor(forwarded, proxies, address):
-    """The address of the visitor."""
-    request = RequestFactory().get("/", REMOTE_ADDR="10.0.0.1", HTTP_X_FORWARDED_FOR=forwarded)
-    assert client_address(request, proxies) == address
+def test_the_address_of_the_visitor(peer, forwarded, address):
+    """The address of the visitor, behind the proxies of private networks (django-waf)."""
+    request = RequestFactory().get("/", REMOTE_ADDR=peer, HTTP_X_FORWARDED_FOR=forwarded)
+    assert ClientAddress.of(request) == address
 
 
 def test_the_limit_ends_after_an_hour(world, client, github, monkeypatch):
-    """django-ratelimit counts in windows of an hour: the next one allows again."""
-    import time
+    """The counts are in windows of an hour: the next one allows again."""
+    from django_slow_bot_visitors import counter
 
-    now = time.time()
-    monkeypatch.setattr("django_ratelimit.core.time.time", lambda: now)
+    now = counter.time.time()
     submit(client, "new/a")
     submit(client, "new/b")
     assert b"Too many requests" in submit(client, "new/c").content
-    monkeypatch.setattr("django_ratelimit.core.time.time", lambda: now + 3601)
+    monkeypatch.setattr(counter.time, "time", lambda: now + 3601)
     submit(client, "new/c")
     assert Repository.objects.filter(full_name="new/c").exists()
 

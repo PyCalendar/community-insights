@@ -57,7 +57,6 @@ ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["*"])
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # proxies in front of Django that add to X-Forwarded-For: 1 for the nginx of the container
-TRUSTED_PROXIES = env.int("TRUSTED_PROXIES", default=0)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -80,6 +79,9 @@ INSTALLED_APPS = [
     "django_tables2",
     "health_check",
     "ordered_model",
+    # the protection against bots (BOTS below); first its page of the challenge of django-waf
+    "django_slow_bot_visitors",
+    "django_waf",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -92,9 +94,12 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
-    # crawlers that ignore robots.txt, and visitors who read too much: before the views
-    "community_insights.crawler_guard.CrawlerGuard",
-    "community_insights.visitor_guard.VisitorGuard",
+    # bots (django-slow-bot-visitors, BOTS below): django-waf, with a challenge in JavaScript for
+    # pages, never for badges, charts and downloads; crawlers that ignore robots.txt; visitors
+    # who read too much. After the sign in: people who are signed in pass. Before the views.
+    "django_slow_bot_visitors.waf_middleware.WafMiddleware",
+    "django_slow_bot_visitors.crawler_guard.CrawlerGuard",
+    "django_slow_bot_visitors.visitor_guard.VisitorGuard",
     "django_htmx.middleware.HtmxMiddleware",  # request.htmx: a request of htmx
     "community_insights.middleware.SafeTimezoneMiddleware",  # django-tz-detect
 ]
@@ -219,22 +224,122 @@ DOCS_URL = env("DOCS_URL", default="https://community-insights.readthedocs.io/en
 # internal, external-http-container, external-separate-container, inline
 # (community_insights/pipeline/modes.py)
 FETCH_WORKER = env("FETCH_WORKER", default="internal")
-# visitors without an account, per address and hour (community_insights/visitor_limit.py); 0: none
+# BOTS: the protection against bots (django-slow-bot-visitors, on django-waf). Visitors without
+# an account: repositories added and fetches started per address and hour
+# (community_insights/visitor_limit.py), pages per minute and hour and downloads per hour; 0: no
+# limit. People who are signed in and addresses of private networks (proxies) are not counted.
 VISITOR_SUBMITS_PER_HOUR = env.int("VISITOR_SUBMITS_PER_HOUR", default=10)
 VISITOR_FETCHES_PER_HOUR = env.int("VISITOR_FETCHES_PER_HOUR", default=5)
-# pages and downloads of visitors without an account, per address
-# (community_insights/visitor_guard.py);
-# visitors from private networks are not counted; 0: no limit
 VISITOR_PAGES_PER_MINUTE = env.int("VISITOR_PAGES_PER_MINUTE", default=60)
 VISITOR_PAGES_PER_HOUR = env.int("VISITOR_PAGES_PER_HOUR", default=600)
 VISITOR_DOWNLOADS_PER_HOUR = env.int("VISITOR_DOWNLOADS_PER_HOUR", default=10)
-# crawlers may read only what robots.txt allows (community_insights/crawler_guard.py): the user
-# agents of crawlers, and of the link previews of chats, which may read every page; "" for none
-CRAWLER_AGENTS = env("CRAWLER_AGENTS", default=r"bot|crawl|spider|indexer|scraper|slurp")
-LINK_PREVIEW_AGENTS = env(
+# Redis keeps the counts of all processes and django-waf's state. Without REDIS_URL, django-waf is
+# off (it needs Redis) and the limits count in the memory of the web process.
+REDIS_URL = env("REDIS_URL", default="")
+CACHES["bots"] = (
+    {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": REDIS_URL,
+        # a Redis that is gone lets the visitors through, after a short wait
+        "OPTIONS": {"SOCKET_CONNECT_TIMEOUT": 1, "SOCKET_TIMEOUT": 1, "IGNORE_EXCEPTIONS": True},
+    }
+    if REDIS_URL
+    else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "bots"}
+)
+DJANGO_WAF_ENABLED = bool(REDIS_URL) and env.bool("DJANGO_WAF_ENABLED", default=True)
+DJANGO_WAF_REDIS_ALIAS = "bots"
+DJANGO_WAF_SIGNING_KEY = kept_secret("DJANGO_WAF_SIGNING_KEY")
+# the nginx of the container and the proxies in private networks in front of it, such as Caddy:
+# their X-Forwarded-For names the visitor
+DJANGO_WAF_TRUSTED_PROXIES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+DJANGO_WAF_FEED_ENABLED = False  # no lists of addresses from other sites, nothing sent to them
+DJANGO_WAF_FEED_REPORT = False
+DJANGO_WAF_API_ENABLED = False
+# the days that the log of refused requests keeps the addresses
+DJANGO_WAF_LOG_RETENTION_DAYS = env.int("DJANGO_WAF_LOG_RETENTION_DAYS", default=7)
+# requests per address of everything, also charts and badges: a page of statistics loads a dozen
+# charts at once, so more than django-waf's 10 a second; the limits of pages count the reading
+DJANGO_WAF_RATE_LIMIT_BURST = env.int("DJANGO_WAF_RATE_LIMIT_BURST", default=50)
+DJANGO_WAF_RATE_LIMIT_PER_MINUTE = env.int("DJANGO_WAF_RATE_LIMIT_PER_MINUTE", default=600)
+DJANGO_WAF_RATE_LIMIT_PER_5MIN = env.int("DJANGO_WAF_RATE_LIMIT_PER_5MIN", default=2000)
+# the health check of the container and the files of the site
+DJANGO_WAF_EXEMPT_PATHS = ["/health/", "/static/", "/favicon.ico", "/robots.txt"]
+DJANGO_WAF_BLOCK_RESPONSE_HANDLER = "django_slow_bot_visitors.waf_handlers.blocked"
+DJANGO_WAF_THROTTLE_RESPONSE_HANDLER = "django_slow_bot_visitors.waf_handlers.throttled"
+# what django-waf blocks and challenges, in the log of the container
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django_waf": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+}
+SLOW_BOT_VISITORS = {
+    "CACHE": "bots",
+    # no rule counts these: files, badges and charts, which pages and READMEs embed, the polls of
+    # progress, and signing in, so that a visitor over a limit can sign in
+    "EXEMPT_PATHS": [
+        r"^/static/",
+        r"^/favicon\.ico$",
+        r"^/robots\.txt$",
+        r"^/health/",
+        r"^/badge/",
+        r"^/s/[^/]+/chart/",
+        r"^/s/[^/]+/progress\.json$",
+        r"^/documents/\d+/progress\.json$",
+        r"^/jsi18n/",
+        r"^/i18n/",
+        r"^/tz_detect/",
+        r"^/accounts/",
+        r"^/admin/",
+        r"^/waf/",  # the challenge of django-waf
+    ],
+    # programs read these and cannot solve a challenge in JavaScript: the rules limit them
+    "CHALLENGE_EXEMPT_PATHS": [
+        r"\.json$",
+        r"\.txt$",
+        r"\.(svg|png)$",  # badges and charts, in READMEs through GitHub's proxy of images
+        r"^/badge/",
+        r"^/s/[^/]+/chart/",
+        r"^/s/[^/]+/data/",  # downloads: CSV, JSON, Parquet, ODS
+        r"^/s/[^/]+/contributors\.[a-z]+$",
+        r"^/documents/\d+/download/$",
+        r"^/health/",
+    ],
+    "RULES": [
+        rule
+        for rule, times in (
+            (
+                {"name": "pages-minute", "rate": f"{VISITOR_PAGES_PER_MINUTE}/m"},
+                VISITOR_PAGES_PER_MINUTE,
+            ),
+            ({"name": "pages-hour", "rate": f"{VISITOR_PAGES_PER_HOUR}/h"}, VISITOR_PAGES_PER_HOUR),
+            (
+                {
+                    "name": "downloads",
+                    "rate": f"{VISITOR_DOWNLOADS_PER_HOUR}/h",
+                    "paths": [r"^/s/[^/]+/(data/[^/]+|contributors\.[a-z]+)$"],
+                },
+                VISITOR_DOWNLOADS_PER_HOUR,
+            ),
+        )
+        if times > 0
+    ],
+    # crawlers may read only what robots.txt allows; link previews of chats read every page
+    "ROBOTS": str(BASE_DIR / "static" / "robots.txt"),
+    "SIGN_IN_URL": "/accounts/login/",
+    # the errors of the site, each with its documentation (community_insights/refusal.py)
+    "RESPOND": "community_insights.refusal.respond",
+}
+if env("CRAWLER_AGENTS", default=None) is not None:
+    SLOW_BOT_VISITORS["CRAWLER_AGENTS"] = env("CRAWLER_AGENTS")
+# Agents that robots.txt does not stop: the link previews of chats, and programs such as curl
+# and Python's HTTP libraries, which download the tables (/s/<scope>/data/); the limits of pages
+# and downloads count them. django-waf counts these libraries as crawlers.
+SLOW_BOT_VISITORS["LINK_PREVIEW_AGENTS"] = env(
     "LINK_PREVIEW_AGENTS",
-    default=r"facebookexternalhit|Twitterbot|Slackbot-LinkExpanding|Discordbot|LinkedInBot"
-    r"|TelegramBot|WhatsApp|Mastodon|Bluesky|redditbot|Iframely",
+    default=r"facebookexternalhit|twitterbot|slackbot|discordbot|linkedinbot|telegrambot"
+    r"|whatsapp|mastodon|bluesky|redditbot|iframely|embedly|matrix|skypeuripreview"
+    r"|^curl/|^Wget/|python-requests|python-httpx|^httpx/|aiohttp|Go-http-client|Python-urllib",
 )
 # pull requests and issues the projects of a user may hold, except administrators; 0: no limit
 USER_MAX_ITEMS = env.int("USER_MAX_ITEMS", default=100_000)

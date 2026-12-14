@@ -1,29 +1,84 @@
-"""The page that refuses a request of a crawler or of a visitor over a limit."""
+"""The page that refuses a request of a bot or of a visitor over a limit.
 
+django-slow-bot-visitors refuses before any view runs and calls :func:`respond` (its setting
+``RESPOND``), so that the page shows the error of this site with the link to its documentation.
+"""
+
+from django.conf import settings
 from django.shortcuts import render
+from django.utils.translation import gettext
 
-from .errors import CommunityError
+from . import errors
 
 
-def refuse(request, error: CommunityError, status: int, retry_after: int = 0, address: str = ""):
-    """A page with the error, before any statistics are computed.
+def error_of(refusal) -> errors.CommunityError:
+    """The error of this site for a refusal of django-slow-bot-visitors.
+
+    Args:
+        refusal: The ``Refusal``: its kind, the rule or action, the rate and the address.
+
+    Returns:
+        The error, with what happened.
+
+    Examples:
+        >>> from django_slow_bot_visitors.refusal import Refusal
+        >>> type(error_of(Refusal("crawler"))).__name__
+        'CrawlerRefused'
+        >>> type(error_of(Refusal("limit", name="downloads", rate="10/h"))).__name__
+        'VisitorDownloadsLimitReached'
+    """
+    if refusal.kind == "crawler":
+        return errors.CrawlerRefused()
+    if refusal.kind == "blocked":
+        return errors.VisitorBlocked()
+    if refusal.kind == "action":
+        return errors.VisitorLimitReached(
+            gettext(
+                "Visitors may do this %(times)s times per hour. "
+                "Sign up to use your own tokens, or wait for the next hour."
+            )
+            % {"times": refusal.rate.partition("/")[0]}
+        )
+    if refusal.name == "downloads":
+        return errors.VisitorDownloadsLimitReached(
+            gettext(
+                "Visitors may download %(times)s tables per hour. "
+                "Sign in, or wait for the next hour."
+            )
+            % {"times": settings.VISITOR_DOWNLOADS_PER_HOUR}
+        )
+    if refusal.name.startswith("pages-"):
+        return errors.VisitorPagesLimitReached(
+            gettext(
+                "Visitors may open %(minute)s pages per minute and %(hour)s per hour. "
+                "Sign in, or wait a little."
+            )
+            % {"minute": settings.VISITOR_PAGES_PER_MINUTE, "hour": settings.VISITOR_PAGES_PER_HOUR}
+        )
+    return errors.VisitorRequestsLimitReached(
+        gettext("Wait %(seconds)s seconds, or sign in.") % {"seconds": refusal.retry_after}
+    )
+
+
+def respond(request, refusal):
+    """The page of a refused request, before any statistics are computed.
+
+    The package adds ``Retry-After`` and ``Cache-Control: no-store``.
 
     Args:
         request: The request refused.
-        error: Why: its title, what happened and the links to the documentation.
-        status: The HTTP status, such as 403 or 429.
-        retry_after: Seconds after which the visitor may try again; 0 for no ``Retry-After``.
-        address: The address that was counted, "" to not show one.
+        refusal: Why: its kind, the rule, the seconds to wait and the counted address.
 
     Returns:
-        The page.
+        The page, 403 for crawlers and blocks, 429 for limits.
     """
-    response = render(
+    return render(
         request,
         "community/refused.html",
-        {"error": error, "address": address, "next": request.get_full_path()},
-        status=status,
+        {
+            "error": error_of(refusal),
+            "address": refusal.address,
+            "next": request.get_full_path(),
+        },
+        status=refusal.status,
     )
-    if retry_after:
-        response["Retry-After"] = str(retry_after)
-    return response

@@ -40,6 +40,9 @@ DEFAULT_URL = "https://insight.pycal.org"
 # the pages for everybody that the walk follows; the statistics are opened for one scope only
 PUBLIC = re.compile(r"^/(|explore/|about/|health/|robots\.txt|favicon\.ico|accounts/login/)$")
 SIGN_IN = "/accounts/login/"
+CHALLENGE = (
+    "/waf/challenge/"  # the puzzle in JavaScript of django-waf, which the check cannot solve
+)
 # a page of a public scope: where a project of public repositories leads
 PUBLIC_SCOPE = re.compile(r"^(https?://[^/]+)?/s/(?!\d+(-\d+)*/|all/)[^/?]+/")
 START = ["/", "/explore/", "/about/", "/health/", "/robots.txt", "/favicon.ico", SIGN_IN]
@@ -250,6 +253,10 @@ class LiveCheck:
             return response.text
         if response.status_code in (301, 302) and SIGN_IN in location:
             self.report(False, response.status_code, path, "public, but asks to sign in")
+        elif response.status_code in (301, 302) and CHALLENGE in location:
+            self.report(
+                False, response.status_code, path, "django-waf asks the check to solve a puzzle"
+            )
         elif response.status_code in (301, 302, 307, 308):
             target = urlsplit(urljoin(self.url + path, location))
             same = f"{target.scheme}://{target.netloc}" == self.url

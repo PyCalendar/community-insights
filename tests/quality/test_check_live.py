@@ -17,10 +17,9 @@ VISITOR = "198.51.100.9"  # the address of the check
 
 @pytest.fixture(autouse=True)
 def _visitor(settings):
-    """The check comes through one proxy, and its counts start at 0."""
+    """The counts of the check start at 0."""
     from django.core.cache import cache
 
-    settings.TRUSTED_PROXIES = 1
     cache.clear()
     yield
     cache.clear()
@@ -181,7 +180,7 @@ def test_a_page_that_stays_busy_fails(world, client):
 
 def test_a_limit_that_counts_the_proxy_fails(world, client, settings):
     """Without the address of the visitor, all visitors would share one limit."""
-    settings.TRUSTED_PROXIES = 0  # the site counts 127.0.0.1, which it does not limit
+    settings.DJANGO_WAF_TRUSTED_PROXIES = []  # the site counts 127.0.0.1, which it does not limit
     live = check(client)
     live.check_pages_limit()
     assert "expected 429 within 150 requests" in live.failures[0]
@@ -201,3 +200,11 @@ def test_a_crawler_that_reads_the_statistics_fails(world, client):
     live = check(client, {"/s/o~r/": [httpx.Response(200, text="statistics")]})
     live.check_crawlers()
     assert live.failures == ["FAIL 200 /s/o~r/ (crawler)  (expected 403)"]
+
+
+def test_a_puzzle_of_django_waf_fails(world, client):
+    """django-waf doubts the check: it cannot solve the puzzle, which is a failure."""
+    answer = httpx.Response(302, headers={"location": "/waf/challenge/?next=/s/o~r/"})
+    live = check(client, {"/s/o~r/": [answer]})
+    live.check_page("/s/o~r/")
+    assert live.failures == ["FAIL 302 /s/o~r/  (django-waf asks the check to solve a puzzle)"]

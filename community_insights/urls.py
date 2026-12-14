@@ -52,6 +52,7 @@ urlpatterns = [
     # browsers ask for /favicon.ico on their own; the icon of pycal.org is a PNG
     # nginx serves it in the container; this is for the development server
     path("robots.txt", pages.robots, name="robots"),
+    path("waf/", include("django_waf.urls")),  # the challenge of django-waf for bots
     # lazy: the name with the hash of its content is known only after collectstatic
     path(
         "favicon.ico",

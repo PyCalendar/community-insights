@@ -16,6 +16,15 @@ services:
     ports:
       - "5000:5000"
     env_file: .env
+    environment:
+      # the counts of the limits of visitors and the state of django-waf; without Redis, the
+      # limits count in the memory of the web process and django-waf lets everything through
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - redis
+    networks:
+      - default   # the internet: GitHub, the port 5000
+      - redis
     volumes:
       - ./data:/app/data   # the SQLite database and the generated secret key
     restart: unless-stopped
@@ -25,6 +34,32 @@ services:
     # depends_on:
     #   - db
 
+  # The counts of visitors and bots: in memory only, nothing kept on disk, at most 64 MB, the
+  # oldest keys dropped first. Reached only by the site, on the network redis: no port outside,
+  # no internet.
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    mem_limit: 96m
+    networks:
+      - redis
+    restart: unless-stopped
+    logging: *logging
+
   # Optional: the fetch worker in a container of its own. Set
   # FETCH_WORKER=external-separate-container in .env (then the web container
   # starts no worker) and remove the comments. By default the image runs the
@@ -33,6 +68,11 @@ services:
   #   image: ghcr.io/pycalendar/community-insights:stable
   #   entrypoint: ["python", "manage.py", "fetch_worker"]
   #   env_file: .env
+  #   environment:
+  #     REDIS_URL: redis://redis:6379/0   # the worker runs the tasks of django-waf
+  #   networks:
+  #     - default
+  #     - redis
   #   volumes:
   #     - ./data:/app/data
   #   restart: unless-stopped
@@ -49,3 +89,10 @@ services:
   #     - ./data/postgres:/var/lib/postgresql/data
   #   restart: unless-stopped
   #   logging: *logging
+
+networks:
+  default:
+  # Between the site and Redis only: internal, so Redis reaches nothing outside and nothing
+  # outside reaches Redis.
+  redis:
+    internal: true
