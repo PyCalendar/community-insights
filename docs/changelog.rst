@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.9.1 (2026-12-14)
+------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The image of 0.9.0 was not published: the new check of ``docker-compose.yml`` read the ports of Redis wrong; 0.9.1 has the same changes.
+
+
 0.9.0 (2026-12-14)
 ------------------
 
