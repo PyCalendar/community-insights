@@ -8,6 +8,21 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.9.0 (2026-12-14)
+------------------
+
+Breaking changes
+~~~~~~~~~~~~~~~~
+
+- The setting ``TRUSTED_PROXIES`` is gone: the site believes ``X-Forwarded-For`` from proxies in private networks (``DJANGO_WAF_TRUSTED_PROXIES``), such as the nginx of the image and a proxy with TLS in the same Docker network. Remove ``TRUSTED_PROXIES`` from ``.env``; a proxy at a public address in front is not supported. ``django-ratelimit`` is no longer used.
+
+
+New features
+~~~~~~~~~~~~
+
+- The protection against bots is now the package ``django-slow-bot-visitors``, shared with dashboard.pycal.org, on ``django-waf``. With Redis (``REDIS_URL``), ``django-waf`` blocks addresses that attack the site, finds crawlers spread over many addresses, and sends visitors it doubts to a puzzle in JavaScript before pages, never before badges, charts and downloads; people who are signed in pass. ``docker-compose.yml`` starts Redis in memory, on a network of its own without the internet. The limits of pages and downloads stay, and scripts such as curl still download the tables.
+
+
 0.8.1 (2026-12-13)
 ------------------
 
