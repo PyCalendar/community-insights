@@ -1,0 +1,1 @@
+The image of 0.9.0 was not published: the new check of docker-compose.yml read the ports of Redis wrong; 0.9.1 has the same changes.

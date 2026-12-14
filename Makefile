@@ -255,7 +255,8 @@ docker-compose-test: docker-build  ## Start docker-compose.yml with this image: 
 		&& curl -sf -H "X-Forwarded-For: 203.0.113.9" http://localhost:5098/about/ >/dev/null \
 		&& $(COMPOSE_TEST) exec -T redis redis-cli --scan --pattern '*slow-bot-visitors:pages-minute*' | grep -q . \
 		&& echo "Redis counts the visitors" \
-		&& ! $(COMPOSE_TEST) port redis 6379 >/dev/null 2>&1 && echo "Redis has no port outside" \
+		&& [ -z "$$($(COMPOSE_TEST) ps redis --format '{{range .Publishers}}{{if .PublishedPort}}{{.PublishedPort}} {{end}}{{end}}')" ] \
+		&& echo "Redis has no port outside" \
 		&& ! $(COMPOSE_TEST) exec -T redis wget -q -T 5 -O /dev/null http://1.1.1.1/ 2>/dev/null \
 		&& echo "Redis has no internet" && ok=yes; \
 	[ "$$ok" = yes ] || $(COMPOSE_TEST) -f $$d/docker-compose.yml logs; \
