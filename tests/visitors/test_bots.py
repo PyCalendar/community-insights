@@ -303,3 +303,30 @@ def test_a_crawler_framework_is_refused(client):
     """Scrapy crawls: robots.txt applies to it."""
     agent = "Scrapy/2.13.3 (+https://scrapy.org)"
     assert visit(client, "/s/nobody~nothing/data/nothing.csv", agent=agent).status_code == 403
+
+
+def test_about_names_the_state_of_the_protection(client, settings, waf):
+    """About says that django-waf and the limits run with Redis, for the live check."""
+    settings.REDIS_URL = "redis://redis:6379/0"
+    page = client.get("/about/").content.decode()
+    assert 'data-bot-protection="redis"' in page
+    assert "django-waf and the limits of visitors, with Redis" in page
+
+
+def test_about_without_redis(client):
+    """Without REDIS_URL, as in development."""
+    assert 'data-bot-protection="memory"' in client.get("/about/").content.decode()
+
+
+def test_about_when_redis_does_not_answer(client, settings, monkeypatch):
+    """REDIS_URL is set, but Redis does not answer: everybody passes, and About says so."""
+    import django_redis
+
+    def gone(alias):
+        """A Redis that does not answer."""
+        raise ConnectionError("no Redis")
+
+    settings.REDIS_URL = "redis://redis:6379/0"
+    monkeypatch.setattr(django_redis, "get_redis_connection", gone)
+    page = client.get("/about/").content.decode()
+    assert 'data-bot-protection="redis-unreachable"' in page

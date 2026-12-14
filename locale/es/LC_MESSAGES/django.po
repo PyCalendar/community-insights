@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: community-insights\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 12:36+0000\n"
+"POT-Creation-Date: 2026-12-14 13:41+0000\n"
 "PO-Revision-Date: 2026-11-03 12:00+0000\n"
 "Last-Translator: Claude Opus 5.5 <noreply@anthropic.com>\n"
 "Language-Team: Spanish\n"
@@ -1318,6 +1318,23 @@ msgstr "Construcción"
 
 msgid "GitHub Actions run"
 msgstr "Ejecución de GitHub Actions"
+
+msgid "Protection against bots"
+msgstr "Protección contra bots"
+
+msgid "django-waf and the limits of visitors, with Redis"
+msgstr "django-waf y los límites de visitantes, con Redis"
+
+msgid "the limits of visitors, with Redis; django-waf is off"
+msgstr "los límites de visitantes, con Redis; django-waf está desactivado"
+
+msgid "Redis does not answer: the limits let everybody through"
+msgstr "Redis no responde: los límites dejan pasar a todos"
+
+msgid "the limits of visitors, in memory; without Redis, django-waf is off"
+msgstr ""
+"los límites de visitantes, en memoria; sin Redis, django-waf está "
+"desactivado"
 
 msgid "JavaScript and styles in the pages"
 msgstr "JavaScript y estilos de las páginas"

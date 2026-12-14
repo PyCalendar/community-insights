@@ -16,7 +16,9 @@ The check
    pages of signed in people ask to sign in;
 6. checks that a crawler gets 403 for the statistics, which robots.txt forbids, and may read
    About;
-7. checks the limits of visitors: first it downloads a table that does not exist, last it
+7. with ``LIVE_BOTS`` (the CI sets ``redis``), checks that About names that state of the
+   protection against bots: ``redis`` when django-waf and the limits use Redis;
+8. checks the limits of visitors: first it downloads a table that does not exist, last it
    opens a page that does not exist, each until the site answers 429, which names the address
    it counted; that address must be the public one of the check, not the one of a proxy, or
    all visitors would share one limit. The address of the check may then open no pages for a
@@ -76,6 +78,8 @@ CRAWLER = "meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/we
 # downloads of an hour (10) of a visitor, also when a window of the counts ends between
 LIMIT_TRIES = 150
 # the address the site counted, in its page of a limit
+# the state of the protection against bots on About: redis, redis-unreachable or memory
+BOTS = re.compile(r'data-bot-protection="([^"]*)"')
 COUNTED = re.compile(r'class="visitor-address">([^<]+)<')
 # the networks of proxies: an address counted from them means the proxies name no visitor
 PROXIES = [
@@ -113,6 +117,7 @@ class LiveCheck:
         client: httpx.Client | None = None,
         wait: float = 600,
         commit: str = "",
+        bots: str = "",
     ):
         """The check of the site at *url*.
 
@@ -121,12 +126,15 @@ class LiveCheck:
             client: The HTTP client; one without redirects by default.
             wait: How long to wait for the site to start, in seconds.
             commit: The commit the site must run, "" for any.
+            bots: The state of the protection against bots About must name, such as
+                ``redis``; "" for any.
         """
         self.url = url.rstrip("/")
         # statistics of a large repository take a while when nothing is cached
         self.client = client or httpx.Client(timeout=120, follow_redirects=False)
         self.wait = wait
         self.commit = commit
+        self.bots = bots
         self.failures: list[str] = []
         self.scope = ""
         self.checked: dict[str, int] = {}
@@ -342,6 +350,16 @@ class LiveCheck:
             self.expect(path, 302)
         self.expect("/s/1/", 302, public=True)  # or the public page of its repositories
 
+    def check_bots(self) -> None:
+        """About names the state of the protection against bots that the site must have."""
+        if not self.bots:
+            return
+        found = BOTS.search(self.get("/about/").text)
+        state = found.group(1) if found else "none"
+        ok = state == self.bots
+        note = "" if ok else f"expected {self.bots}: is REDIS_URL set, does Redis answer?"
+        self.report(ok, state, "/about/ (protection against bots)", note)
+
     def check_crawlers(self) -> None:
         """A crawler gets 403 for the statistics, which robots.txt forbids, and reads About."""
         scope = self.scope or "o~r"
@@ -401,6 +419,7 @@ class LiveCheck:
         self.check_scope(self.walk())
         self.check_robots()
         self.check_errors()
+        self.check_bots()
         self.check_crawlers()
         self.check_pages_limit()
         print(f"{len(self.checked)} public pages, {len(self.failures)} failures", flush=True)
@@ -414,5 +433,6 @@ if __name__ == "__main__":
         os.environ.get("LIVE_URL") or DEFAULT_URL,
         wait=float(os.environ.get("LIVE_WAIT", 600)),
         commit=os.environ.get("LIVE_COMMIT", ""),
+        bots=os.environ.get("LIVE_BOTS", ""),
     )
     sys.exit(check.run())

@@ -85,7 +85,7 @@ The application reads its settings from environment variables. With Docker, put 
      - Regular expressions, ignoring case, of user agents. A crawler, which ``django-waf`` classifies as one or which matches the first, gets 403 for the pages ``robots.txt`` forbids, even if it does not read ``robots.txt``. The second passes: link previews and the programs that download the tables, which the limits count. ``""`` for none.
    * - ``REDIS_URL``
      - none; ``redis://redis:6379/0`` in ``docker-compose.yml``
-     - Redis for the counts of the limits of visitors, shared by all processes, and for ``django-waf``. Without it, the limits count in the memory of the web process and ``django-waf`` is off. The compose file starts Redis in memory only (64 MB), on a network of its own without the internet.
+     - Redis for the counts of the limits of visitors, shared by all processes, and for ``django-waf``. Without it, the limits count in the memory of the web process and ``django-waf`` is off. The compose file starts Redis in memory only (64 MB), on a network of its own without the internet. **About** shows whether the protection runs with Redis and whether Redis answers; the live check of the CI requires it (``LIVE_BOTS=redis``).
    * - ``DJANGO_WAF_ENABLED``
      - ``true`` (with ``REDIS_URL``)
      - ``django-waf``: rules that block or challenge addresses, networks and agents, scores of suspicious requests, and the detection of crawlers in its log. It sends visitors it doubts to a puzzle in JavaScript (``/waf/challenge/``) before pages, never before badges, charts, downloads and JSON. People who are signed in pass. ``false`` turns it off; the limits stay.

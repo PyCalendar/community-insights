@@ -25,6 +25,7 @@
   <tr><th>{% translate "Code" %}</th><td><a href="{{ build.this_version_url }}">{% if build.tag %}{{ build.tag }}{% elif build.commit %}{% blocktranslate with commit=build.commit %}the code of {{ commit }}{% endblocktranslate %}{% else %}{{ links.source }}{% endif %}</a></td></tr>
   {% if build.commit %}<tr><th>{% translate "Commit" %}</th><td><a href="{{ build.commit_url }}">{{ build.commit }}</a></td></tr>{% endif %}
   {% if build.build_url %}<tr><th>{% translate "Build" %}</th><td><a href="{{ build.build_url }}">{% translate "GitHub Actions run" %}</a></td></tr>{% endif %}
+  <tr><th>{% translate "Protection against bots" %}</th><td data-bot-protection="{{ bots }}">{% if bots == "redis" %}{% if waf %}{% translate "django-waf and the limits of visitors, with Redis" %}{% else %}{% translate "the limits of visitors, with Redis; django-waf is off" %}{% endif %}{% elif bots == "redis-unreachable" %}{% translate "Redis does not answer: the limits let everybody through" %}{% else %}{% translate "the limits of visitors, in memory; without Redis, django-waf is off" %}{% endif %}</td></tr>
 </table>
 <h2 class="h5 mt-4" id="scripts">{% translate "JavaScript and styles in the pages" %}</h2>
 <div class="table-responsive"><table class="table table-sm">

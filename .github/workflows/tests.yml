@@ -420,3 +420,5 @@ jobs:
         env:
           LIVE_URL: https://insight.pycal.org
           LIVE_COMMIT: ${{ github.sha }}
+          # the protection against bots runs with Redis: django-waf and the limits
+          LIVE_BOTS: redis

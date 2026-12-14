@@ -2,7 +2,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
-from .. import licenses
+from .. import bot_protection, licenses
 from .explore import explore
 
 
@@ -21,7 +21,7 @@ def home(request):
 
 
 def about(request):
-    """The About page: what is stored, the version and the licenses.
+    """The About page: what is stored, the version, the protection against bots and the licenses.
 
     Args:
         request: The request.
@@ -36,6 +36,8 @@ def about(request):
             "packages": licenses.packages(),
             "scripts": licenses.scripts(),
             "reused": licenses.reused(),
+            "bots": bot_protection.state(),
+            "waf": settings.DJANGO_WAF_ENABLED,
         },
     )
 

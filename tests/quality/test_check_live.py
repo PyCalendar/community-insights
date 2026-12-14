@@ -208,3 +208,18 @@ def test_a_puzzle_of_django_waf_fails(world, client):
     live = check(client, {"/s/o~r/": [answer]})
     live.check_page("/s/o~r/")
     assert live.failures == ["FAIL 302 /s/o~r/  (django-waf asks the check to solve a puzzle)"]
+
+
+def test_the_state_of_the_protection_against_bots(world, client):
+    """The live site must run with Redis; the tests run without it, in memory."""
+    assert not check(client).check_bots()  # nothing expected, nothing checked
+    live = check(client)
+    live.bots = "memory"
+    live.check_bots()
+    assert not live.failures
+    live.bots = "redis"
+    live.check_bots()
+    assert live.failures == [
+        "FAIL memory /about/ (protection against bots)  "
+        "(expected redis: is REDIS_URL set, does Redis answer?)"
+    ]
