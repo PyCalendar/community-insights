@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.10.0 (2026-12-14)
+-------------------
+
+New features
+~~~~~~~~~~~~
+
+- **About** shows how the protection against bots runs: with Redis, without it, or with a Redis that does not answer; the live check of the CI requires Redis (``LIVE_BOTS``).
+
+
 0.9.1 (2026-12-14)
 ------------------
 
