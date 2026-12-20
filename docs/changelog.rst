@@ -8,6 +8,21 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.11.0 (2026-12-20)
+-------------------
+
+Breaking changes
+~~~~~~~~~~~~~~~~
+
+- No page, badge or form waits for GitHub any more: only the fetch worker reads it, in the background. When a signed-in person opens the page of replies, a fetch of what changed is queued and the progress bar follows it; visitors who are not signed in and the badges start no fetch and show what the last fetch read. The page *Fetch* estimates from the totals in the database; the worker counts new repositories once a minute. ``AUTO_FETCH_TIMEOUT`` and ``AUTO_FETCH_BADGE_TIMEOUT`` are gone. Under a crawler that changed its address on every request, the pages that waited for GitHub took all threads of the site, and it answered after 15 to 45 seconds.
+
+
+New features
+~~~~~~~~~~~~
+
+- The badges of replies and suggestions are kept until the data changes, as the charts are: a browser or the image proxy of GitHub that has one gets *304 Not Modified*.
+
+
 0.10.1 (2026-12-20)
 -------------------
 
