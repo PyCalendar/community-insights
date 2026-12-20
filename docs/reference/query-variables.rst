@@ -128,7 +128,7 @@ comments_total
 
 *number*: Comments on items of others.
 
-All comments the person wrote on pull requests and issues of others in the time range. Comments on their own items do not count.
+All comments the person wrote on pull requests and issues of others in the time range. Comments on their own items do not count. The page of the person shows all their comments, as its chart does, and this part as *on items of others*.
 
 .. _variable-commits_total:
 
@@ -137,7 +137,7 @@ commits_total
 
 *number*: Commits.
 
-The commits of the person on the default branch in the time range, counted by their GitHub account.
+The commits of the person on the default branch in the time range, counted by their GitHub account. A commit counts at the time it was made: the commits of a branch merged with a merge commit count in the months they were made, though they reach the default branch with the merge.
 
 .. _variable-days_first:
 

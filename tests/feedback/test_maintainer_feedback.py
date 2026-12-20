@@ -444,3 +444,101 @@ def test_2194_the_author_took_up_the_suggestions():
     found = {s["comment_id"]: s["reason"] for s in suggestions_of(data, "SashankBhamidi")}
     assert found[4664386832] == "resolved", "a commit of the suggester changes nothing"
     assert found[4737951526] == "author-replied"
+
+
+EYAL_REVIEWS = ["2026-10-25 10:02:49"] * 12 + ["2026-10-30 15:12:27"] * 4
+EYAL_COMMENTS = [
+    "2026-10-20 11:27:51",
+    "2026-10-25 10:03:09",
+    "2026-10-30 15:12:39",
+    "2026-11-12 16:09:22",
+    "2026-12-02 18:35:04",
+    "2026-12-10 19:02:30",
+]
+EYAL_COMMITS = [  # (sha, author, committed) of https://github.com/PyCalendar/icalendar/pull/1977
+    ("816f9c58bd17", "EyalHefer", "2026-10-20T11:18:43Z"),
+    ("8de31ec7b385", "EyalHefer", "2026-10-25T09:52:50Z"),
+    ("37bdf9063672", "niccokunzmann", "2026-10-28T19:20:09Z"),
+    ("fa0a783ab7b9", "EyalHefer", "2026-10-29T13:20:43Z"),
+    ("b2fbef5d1d56", "EyalHefer", "2026-10-30T15:11:22Z"),
+    ("623715b9da16", "EyalHefer", "2026-10-30T15:12:03Z"),
+    ("8b1591115321", "stevepiercy", "2026-11-09T20:44:02Z"),
+    ("cf3f41b5a5c2", "EyalHefer", "2026-11-12T16:05:49Z"),
+    ("904f72f7d0e2", "EyalHefer", "2026-11-13T12:53:17Z"),
+    ("1190d36d3aff", "stevepiercy", "2026-11-15T08:47:25Z"),
+    ("26579a021a09", "EyalHefer", "2026-11-22T13:29:54Z"),
+    ("6d9c263c972f", "EyalHefer", "2026-11-26T19:21:31Z"),
+    ("a0d51f12b862", "EyalHefer", "2026-12-02T18:34:31Z"),
+    ("f61e0436c757", "stevepiercy", "2026-12-10T21:59:05Z"),
+]
+
+
+def test_eyalhefer_the_numbers_of_a_person_are_those_of_the_chart(client):
+    """Reported on https://insight.pycal.org/s/collective~icalendar/people/EyalHefer/?last=90:
+    "the chart looks correct for 2026-10, but the counts above don't align. 1/0 /0 is not
+    correct".
+
+    EyalHefer commented once on issue 1917 of niccokunzmann, and answered the reviews of their
+    pull request 1977 with 6 comments and 16 reviews. The chart showed 7 comments and 16 reviews;
+    the numbers above it only the comment on the item of somebody else: 1 / 0. The rule: the
+    numbers count what the chart counts; those on items of others are a part of them.
+    """
+    from community_insights.stats import activity_of, by_month_and_kind
+
+    issue = pull_request(1917, "niccokunzmann", "2026-10-12 16:19:48", [])
+    issue.kind = Item.ISSUE
+    issue.save()
+    Event.objects.create(
+        item=issue, kind=Event.COMMENT, actor="EyalHefer", at=at("2026-10-13 20:21:54")
+    )
+    pull_request(
+        1977,
+        "EyalHefer",
+        "2026-10-20 11:07:54",
+        [(Event.OPENED, "EyalHefer", "CONTRIBUTOR", False, "2026-10-20 11:07:54", "")]
+        + [(Event.COMMENT, "EyalHefer", "CONTRIBUTOR", False, t, "") for t in EYAL_COMMENTS]
+        + [(Event.REVIEW, "EyalHefer", "CONTRIBUTOR", False, t, "COMMENTED") for t in EYAL_REVIEWS],
+        state="closed",
+        merged=True,
+        closer=("niccokunzmann", "2026-12-12 14:52:28"),
+    )
+    months = by_month_and_kind(
+        activity_of(Repository.objects.filter(full_name=ICALENDAR), "EyalHefer"), UTC
+    )
+    assert months[(2026, 10)] == {"pull request": 1, "comment": 4, "review": 16}, "the chart"
+    text = client.get("/s/collective~icalendar/people/EyalHefer/").content.decode()
+    assert '<div class="number" data-person-counts>7 / 16 / 0</div>' in text
+    assert "on items of others: 1 / 0" in text
+
+
+def test_eyalhefer_the_commits_of_a_merged_branch_are_read(user):
+    """Reported with the page above: the commits showed 0.
+
+    The 10 commits of EyalHefer came to the default branch with the merge commit of pull request
+    1977 on 2026-12-12, with the times they were made, from 2026-10-20. A fetch read only the
+    commits newer than the last fetch, so it never read them. The rule: after a branch is
+    merged, its commits count, whenever they were made.
+    """
+    from community_insights import stats
+    from community_insights.sync import read_repository
+
+    from ..fakes import commit, item
+
+    repository = store_repository(repo(ICALENDAR))
+    before = commit("1" * 40, "niccokunzmann", "2026-12-11T09:00:00Z")
+    earlier = item(1900, "niccokunzmann", "2026-12-11T09:00:00Z", reviews=[])
+    client = FakeClient(prs=[earlier], commits=[before])
+    assert "1 commits read" in read_repository(client, repository)
+    pull = item(1977, "EyalHefer", "2026-10-20T11:07:54Z", reviews=[], state="MERGED")
+    pull.update(merged=True, closedAt="2026-12-12T14:52:28Z", updatedAt="2026-12-12T14:52:28Z")
+    pull["mergedAt"] = pull["closedAt"]
+    merge = commit("2" * 40, "niccokunzmann", "2026-12-12T14:52:27Z")
+    client.prs = [earlier, pull]
+    client.commits = [before, merge] + [
+        commit(sha.ljust(40, "0"), login, time) for sha, login, time in EYAL_COMMITS
+    ]
+    read_repository(client, repository)
+    assert repository.commits.count() == 16, "the merge and the commits of the branch"
+    people = {p.login: p for p in stats.contributors(Repository.objects.filter(pk=repository.pk))}
+    assert people["EyalHefer"].commits == 10
+    assert "0 commits read" in read_repository(client, repository), "read once"

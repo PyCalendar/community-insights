@@ -66,7 +66,8 @@ def test_later_fetches_add_the_new_comments(db):
     actors = sorted(Item.objects.get(kind="issue").events.values_list("actor", flat=True))
     assert actors == ["carol", "dave", "erin"], "the old comment stays, the new one is added"
     # only what changed since the older of the two kinds was read
-    assert rest.asked[-1][1]["since"].startswith("2026-01-05T10:00")
+    items = [params for path, params in rest.asked if not path.endswith("/commits")]
+    assert items[-1]["since"].startswith("2026-01-05T10:00")
 
 
 def test_people_without_a_token_have_no_names(db):

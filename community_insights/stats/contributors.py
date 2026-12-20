@@ -75,6 +75,10 @@ def contributors(
             else:
                 person.reviews += 1
                 person.prs_reviewed.add(pk)
+        elif kind == Event.COMMENT:
+            person.own_comments += 1
+        else:
+            person.own_reviews += 1
     for found in responses_to(
         Item.objects.filter(repository__in=repositories), since, until
     ).values():

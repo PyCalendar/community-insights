@@ -257,3 +257,17 @@ def test_an_invalid_query_shows_its_error_in_the_messages(world, signed_in):  # 
     ).content.decode()
     messages = page[page.index('<div id="messages">') : page.index('<div id="query-result"')]
     assert "nonsense" in messages
+
+
+def test_comments_and_reviews_on_their_own_items(world):  # noqa: F811
+    """Comments and reviews on their own items count apart, as a part of all of them."""
+    from community_insights.models import Event, Item
+
+    pull = Item.objects.filter(kind=Item.PR).first()
+    for kind in (Event.COMMENT, Event.COMMENT, Event.REVIEW):
+        Event.objects.create(item=pull, kind=kind, actor=pull.author, at=pull.created_at)
+    people = {p.login.lower(): p for p in stats.contributors(Repository.objects.all())}
+    author = people[pull.author.lower()]
+    assert (author.own_comments, author.own_reviews) == (2, 1)
+    assert author.all_comments == author.comments + 2
+    assert author.all_reviews == author.reviews + 1

@@ -132,7 +132,10 @@ class Syncer:
         return count
 
     async def sync_commits(self, repository: Repository) -> int:
-        """The commits of the default branch since the last fetch.
+        """The commits of the default branch since the last fetch, with those of merged branches.
+
+        The commits of a branch merged since the last fetch are older than that fetch; they
+        are read again from before the branch began (``store.commits_window``).
 
         Args:
             repository: The repository.
@@ -140,8 +143,11 @@ class Syncer:
         Returns:
             How many commits were read.
         """
-        since = repository.commits_synced_until
-        newest, cursor, count, total = since, None, 0, None
+        since, merged = await sync_to_async(store.commits_window)(repository)
+        newest = max(
+            (t for t in (repository.commits_synced_until, merged) if t is not None), default=None
+        )
+        cursor, count, total = None, 0, None
         while True:
             page = await self.source.commits(repository, cursor, since)
             total = page["total"] if page["total"] is not None else total
@@ -204,10 +210,12 @@ class Syncer:
         Returns:
             How many pull requests, issues and commits were read.
         """
-        prs, issues, commits = await together(
-            self.sync_kind(repository, Item.PR),
-            self.sync_kind(repository, Item.ISSUE),
-            self.sync_commits(repository),
+
+        async def prs_then_commits() -> tuple[int, int]:  # the merges decide which commits
+            return await self.sync_kind(repository, Item.PR), await self.sync_commits(repository)
+
+        (prs, commits), issues = await together(
+            prs_then_commits(), self.sync_kind(repository, Item.ISSUE)
         )
         await self.sync_people(repository)
         found = f"{prs} pull requests, {issues} issues and {commits} commits read"

@@ -19,6 +19,8 @@ class Contributor:
         issues_open: Of those, still open.
         comments: Comments on items of others.
         reviews: Reviews of pull requests of others.
+        own_comments: Comments on their own items.
+        own_reviews: Reviews on their own pull requests, such as answers in their threads.
         commits: Commits.
         first: The time of the first activity.
         last: The time of the last activity.
@@ -47,6 +49,8 @@ class Contributor:
     issues_open: int = 0
     comments: int = 0
     reviews: int = 0
+    own_comments: int = 0
+    own_reviews: int = 0
     commits: int = 0
     first: datetime | None = None
     last: datetime | None = None
@@ -62,6 +66,16 @@ class Contributor:
     issues_commented: set = field(default_factory=set)  # issues of others commented on
     merges: int = 0  # pull requests merged by the person
     merge_days: list[float] = field(default_factory=list)  # their pull requests, until merged
+
+    @property
+    def all_comments(self) -> int:
+        """Comments on any item, their own ones included, as the chart of the person counts."""
+        return self.comments + self.own_comments
+
+    @property
+    def all_reviews(self) -> int:
+        """Reviews on any pull request, their own ones included, as the chart counts."""
+        return self.reviews + self.own_reviews
 
     @property
     def active_months(self) -> int:

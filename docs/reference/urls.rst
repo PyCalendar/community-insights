@@ -34,7 +34,7 @@ URLs
    * - ``/s/<scope>/contributors/``
      - contributors table; ``q``, ``class`` and ``sort`` filter it
    * - ``/s/<scope>/people/<login>/``
-     - one person: contributions per month, hours of the day, weekday and hour heat map
+     - one person: their numbers, contributions per month, hours of the day, weekday and hour heat map; the comments and reviews at the top count all of them, as the chart does, and *on items of others* names the part that ``comments_total`` counts
    * - ``/s/<scope>/people/<login>/items/``
      - the pull requests and issues of one person; ``kind`` is ``pr``, ``issue`` or nothing for both, ``state`` filters
    * - ``/s/<scope>/replies/``

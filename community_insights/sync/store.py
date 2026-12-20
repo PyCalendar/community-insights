@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Max, Min, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -20,6 +20,8 @@ from .events import closer, commits, is_bot
 logger = logging.getLogger(__name__)
 
 PEOPLE_MAX_AGE = timedelta(days=30)
+# how much older than its pull request the first commit of a merged branch can be
+BRANCH_AGE = timedelta(days=30)
 
 
 def store_repository(data: dict) -> Repository:
@@ -303,6 +305,38 @@ def save_commits(repository: Repository, nodes: list[dict]) -> None:
         ],
         ignore_conflicts=True,
     )
+
+
+def commits_window(repository: Repository) -> tuple:
+    """From when to read the commits again, and the last merge that this covers.
+
+    A pull request merged with a merge commit brings its commits to the default branch with
+    the times they were made, before the last fetch; reading only what is newer would miss
+    them. So the commits are read again from before the pull requests merged since the last
+    fetch began: their creation, their first commit read, less ``BRANCH_AGE``.
+
+    Args:
+        repository: The repository, with the pull requests of this fetch stored.
+
+    Returns:
+        The time to read from, None for all commits, and the time of the last merge since the
+        last fetch, None without one.
+
+    Examples:
+        A repository read for the first time reads all commits: ``(None, None)``.
+    """
+    since = repository.commits_synced_until
+    if since is None:
+        return None, None
+    merged = Item.objects.filter(
+        repository=repository, kind=Item.PR, merged=True, closed_at__gt=since
+    )
+    found = merged.aggregate(created=Min("created_at"), last=Max("closed_at"))
+    if found["last"] is None:
+        return since, None
+    first_commit = ItemCommit.objects.filter(item__in=merged).aggregate(at=Min("at"))["at"]
+    start = min(t for t in (since, found["created"], first_commit) if t is not None)
+    return min(since, start - BRANCH_AGE), found["last"]
 
 
 def finish_commits(repository: Repository, newest, total: int | None) -> None:
