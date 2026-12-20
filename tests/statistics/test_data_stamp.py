@@ -108,3 +108,24 @@ def test_touch_of_one_object():
     person.touch()
     person.refresh_from_db()
     assert timezone.now() - person.last_used_at < TOUCH_EVERY
+
+
+def test_the_orders_of_the_page_of_replies_compute_the_replies_once(replied, client, monkeypatch):
+    """Crawlers walk all the orders of the table: the replies are computed once per stamp."""
+    from community_insights import stats
+
+    calls = []
+    compute = stats.pull_replies
+
+    def counted(*args, **kwargs):
+        """Count, then compute."""
+        calls.append(kwargs.get("login"))
+        return compute(*args, **kwargs)
+
+    monkeypatch.setattr(stats, "pull_replies", counted)
+    for order in ("person badge", "badge person", "open closed merged"):
+        assert client.get("/s/o~r/replies/", {"order": order}).status_code == 200
+    assert calls == [None]
+    client.get("/s/o~r/replies/cid/")
+    client.get("/s/o~r/replies/cid/", {"last": "30"})
+    assert calls == [None, "cid", "cid"], "another person or time range is computed"

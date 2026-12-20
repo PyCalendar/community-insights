@@ -377,6 +377,41 @@ class Scope:
             ),
         )
 
+    def pull_replies(self, login: str = "") -> list:
+        """The pull requests with their replies, kept until the data changes (data_stamp.kept).
+
+        A new order of the page of replies sorts what is kept: crawlers that walk all the
+        orders do not compute the replies again for each.
+
+        Args:
+            login: Only the pull requests of this person; "" for all.
+
+        Returns:
+            The pull requests (stats.PullReply).
+        """
+        return data_stamp.kept(
+            "pull_replies",
+            [
+                sorted(self.repositories.values_list("pk", flat=True)),
+                self.user.pk if self.user.is_authenticated else "",
+                [c.pk for c in self.chosen] if self.chosen is not None else None,
+                self.since,
+                self.until,
+                self.drafts,
+                self.commits,
+                login.lower(),
+            ],
+            lambda: stats.pull_replies(
+                self.repositories,
+                self.classifier(),
+                self.since,
+                self.until,
+                login=login or None,
+                drafts=self.drafts,
+                commits=self.commits,
+            ),
+        )
+
     def classifier(self) -> Classifier:
         """The classes of people of the user (the defaults for visitors), with locations.
 

@@ -1,0 +1,1 @@
+The page of replies keeps its pull requests until the data changes: another order of the table only sorts them. A crawler that walked all orders of the table of every scope made the site compute the replies again for each and kept it busy.

@@ -181,14 +181,7 @@ def replies(request, scope):
         reason_url=request.path,
         use=page_use(scope),
     )
-    pulls = stats.pull_replies(
-        scope.repositories,
-        scope.classifier(),
-        scope.since,
-        scope.until,
-        drafts=scope.drafts,
-        commits=scope.commits,
-    )
+    pulls = scope.pull_replies()
     keys = stats.sort_order(
         word for value in request.GET.getlist("order") for word in value.replace(",", " ").split()
     )
@@ -235,15 +228,7 @@ def person_replies(request, scope, login):
         reason_url=request.path,
         use=page_use(scope),
     )
-    pulls = stats.pull_replies(
-        scope.repositories,
-        scope.classifier(),
-        scope.since,
-        scope.until,
-        login=login,
-        drafts=scope.drafts,
-        commits=scope.commits,
-    )
+    pulls = scope.pull_replies(login)
     found = stats.replies(
         scope.repositories,
         scope.classifier(),
