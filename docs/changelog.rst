@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.11.1 (2026-12-20)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The page of replies keeps its pull requests until the data changes: another order of the table only sorts them. A crawler that walked all orders of the table of every scope made the site compute the replies again for each and kept it busy.
+
+
 0.11.0 (2026-12-20)
 -------------------
 
