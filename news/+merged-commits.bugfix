@@ -1,1 +1,0 @@
-The commits of a branch merged with a merge commit are read: a fetch read only the commits newer than the last fetch, and the commits of a branch are older, so they did not count. The next fetch of each repository reads the commits of the pull requests merged since commits are read, on 2026-10-27.

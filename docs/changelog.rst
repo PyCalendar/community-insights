@@ -8,6 +8,16 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.10.1 (2026-12-20)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The commits of a branch merged with a merge commit are read: a fetch read only the commits newer than the last fetch, and the commits of a branch are older, so they did not count. The next fetch of each repository reads the commits of the pull requests merged since commits are read, on 2026-10-27.
+- The page of a person counts all their comments and reviews at the top, as its chart *Contributions per month* does, also those on their own pull requests and issues; *on items of others* shows the part of them that the contributors table counts. Before, a person who answered the reviews of their own pull request showed *1 / 0 / 0* next to a chart with 7 comments and 16 reviews.
+
+
 0.10.0 (2026-12-14)
 -------------------
 
