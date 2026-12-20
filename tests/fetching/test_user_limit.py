@@ -6,7 +6,7 @@ from community_insights import user_limit
 from community_insights.errors import UserItemsLimitReached
 from community_insights.models import FetchJob
 
-from ..fakes import FakeClient, item
+from ..fakes import FakeClient
 
 pytestmark = pytest.mark.django_db
 
@@ -19,8 +19,9 @@ def test_the_items_of_the_projects_are_counted(synced, user):
 def test_a_fetch_over_the_limit_is_refused(world, signed_in, settings, monkeypatch):
     """A fetch that would add more items than allowed is refused with what to do."""
     settings.USER_MAX_ITEMS = 6
-    big = FakeClient(issues=[item(i, "a", "2026-01-01T00:00:00Z") for i in range(1, 40)])
-    monkeypatch.setattr("community_insights.github.Client", lambda token: big)
+    from community_insights.models import Repository
+
+    Repository.objects.filter(full_name="o/empty").update(prs_total=0, issues_total=39)
     pk = world["empty"].pk
     page = signed_in.get(f"/s/{pk}/fetch/").content.decode()
     assert "Your projects hold 5 of 6 pull requests and issues" in page

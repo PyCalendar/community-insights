@@ -89,16 +89,15 @@ def fetch(request, scope):
     profile = None if visitor else Profile.of(request.user)
     what = request.POST.get("read") or request.GET.get("read") or FetchJob.CHANGES
     what = what if what in dict(FetchJob.WHATS) else FetchJob.CHANGES
-    try:
-        if what == FetchJob.DETAILS:  # counted in the database, GitHub is not asked
-            estimates, spent = pipeline.details_estimates(scope.repositories), 0
-            tokens = entries_for(
-                request.user, make_client=unasked, use=visitor_use(scope) if visitor else None
-            )
+    try:  # from the database only: a page never asks GitHub
+        tokens = entries_for(
+            request.user, make_client=unasked, use=visitor_use(scope) if visitor else None
+        )
+        spent = 0
+        if what == FetchJob.DETAILS:
+            estimates = pipeline.details_estimates(scope.repositories)
         else:
-            estimates, tokens, spent = pipeline.estimate_for(
-                request.user, scope.repositories, visitor_use(scope) if visitor else None
-            )
+            estimates = pipeline.stored_estimates(scope.repositories, anonymous=not tokens)
             # a fetch also reads what pull requests read before miss: count its requests
             details = {
                 e.repository.pk: e.points for e in pipeline.details_estimates(scope.repositories)

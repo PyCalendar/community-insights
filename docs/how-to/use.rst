@@ -114,7 +114,7 @@ See where the contributors are from
 Who replies to feedback
 =======================
 
-**Replies** shows whether the authors of pull requests replied to the comments and reviews they got, with a coloured label for each person; the label opens the replies of the person, with all their pull requests and their badge. :doc:`../tutorials/replies` goes through it step by step, and :doc:`../reference/replies` explains which pull requests count. The page and the badges read what changed on GitHub first, a few seconds at most.
+**Replies** shows whether the authors of pull requests replied to the comments and reviews they got, with a coloured label for each person; the label opens the replies of the person, with all their pull requests and their badge. :doc:`../tutorials/replies` goes through it step by step, and :doc:`../reference/replies` explains which pull requests count. When you are signed in, the page queues a fetch of what changed on GitHub and its progress bar shows when it is done.
 
 Badges
 ======

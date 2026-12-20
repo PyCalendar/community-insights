@@ -16,6 +16,7 @@ from .estimate import (
     estimate,
     points_for,
     seconds_per_point,
+    stored_estimates,
 )
 from .jobs import cancel, claim_next, enqueue, finish, requeue_stale
 from .refresh import has_points, refresh
@@ -71,6 +72,7 @@ __all__ = [
     "claim_next",
     "completeness",
     "details_estimates",
+    "stored_estimates",
     "enqueue",
     "estimate",
     "estimate_for",

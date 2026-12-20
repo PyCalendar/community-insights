@@ -10,7 +10,6 @@
 </div>
 {% include "community/_reply_options.html" %}
 {% include "community/_data.html" %}
-{% if fetched %}<p class="small text-success">{% translate "What changed on GitHub was read just now." %}</p>{% endif %}
 <p class="small text-muted">{% translate "Merged pull requests and those the author closed need no reply and do not count." %} <a href="{{ links.documentation }}reference/replies.html#which-pull-requests-count">{% translate "Which pull requests count" %}</a></p>
 {% if person %}<p class="small">{% blocktranslate with answered=person.answered total=person.with_feedback merged=person.merged %}{{ answered }} of {{ total }} pull requests with feedback were replied to; {{ merged }} merged.{% endblocktranslate %}</p>{% endif %}
 <div class="table-responsive"><table class="table table-sm table-hover align-middle" id="pulls-table">

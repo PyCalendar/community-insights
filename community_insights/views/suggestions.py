@@ -1,12 +1,11 @@
 """The pages and badges of code suggestions: were they applied to the pull requests?"""
 
-from django.conf import settings
 from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
-from .. import pipeline, stats
+from .. import stats
 from ..badge_spec import BadgeSpec
 from ..models import Item, Project, TokenGrant
 from ..reply_badges import COLORS, NO_FEEDBACK
@@ -17,6 +16,7 @@ from ..tokens.use import Use
 from .badge_share import badge_share, with_query
 from .replies import BADGE_KEPT, public_badge_scope
 from .scope import PROJECTS, Scope, public_repositories, scope_of, scope_view, stats_page
+from .stamped import stamped
 
 PULLS_PER_PAGE = 25  # pull requests with their suggestions on a page
 
@@ -262,14 +262,6 @@ def suggestion_badge_of(
     """
     if extension not in ("svg", "png", "json"):
         raise Http404("No such format")
-    pipeline.refresh(
-        repositories,
-        user,
-        reason=f"Suggestion badge {label}",
-        reason_url=reason_url,
-        timeout=settings.AUTO_FETCH_BADGE_TIMEOUT,
-        use=use,
-    )
     summary: SuggestionSummary = summary_of()
     color = NO_FEEDBACK if summary.status == GREY else COLORS[summary.status]
     data = {
@@ -283,6 +275,7 @@ def suggestion_badge_of(
     return BadgeSpec(label, message, color, data).response(extension, BADGE_KEPT)
 
 
+@stamped
 def public_suggestion_badge(request, scope, login, extension="svg"):
     """The badge of suggestions on the pull requests of a person in public repositories.
 
@@ -312,6 +305,7 @@ def public_suggestion_badge(request, scope, login, extension="svg"):
     )
 
 
+@stamped
 def suggestion_badge(request, token, login, extension="svg"):
     """The badge of suggestions of a person in a project: the secret token is the access.
 
@@ -336,6 +330,7 @@ def suggestion_badge(request, token, login, extension="svg"):
     )
 
 
+@stamped
 def public_pull_suggestion_badge(request, scope, repository, number, extension="svg"):
     """The badge of suggestions of a pull request of a public repository.
 
@@ -368,6 +363,7 @@ def public_pull_suggestion_badge(request, scope, repository, number, extension="
     )
 
 
+@stamped
 def pull_suggestion_badge(request, token, repository, number, extension="svg"):
     """The badge of suggestions of a pull request of a project: the token is the access.
 

@@ -43,13 +43,34 @@ def bot_tasks() -> list[str]:
         return []
 
 
+async def count_totals(make_client=None) -> int:
+    """Count the items of the repositories never counted, for the estimates of the page Fetch.
+
+    A failure is logged: the fetches go on.
+
+    Args:
+        make_client: Makes the GitHub client of a token; tests give a fake one.
+
+    Returns:
+        How many repositories were asked.
+    """
+    from .estimate import count_unknown
+
+    try:
+        return await count_unknown(make_client)
+    except Exception:
+        log.exception("counting the items of new repositories failed")
+        return 0
+
+
 async def work_async(once: bool = False, make_client=None) -> int:
     """Run the queued jobs, highest priority first.
 
     Run jobs, highest priority first, up to FETCH_CONCURRENCY at the same time; with once, until
     the queue is empty. Every minute, jobs left running by a stopped process, such as one a
     deploy restarted, go back to the queue (``jobs.requeue_stale``), and the regular tasks of the
-    protection against bots run when they are due (``bot_tasks``).
+    protection against bots run when they are due (``bot_tasks``), and the repositories never
+    counted are counted for the estimates of the page Fetch (``count_totals``).
 
     Args:
         once: True to stop when the queue is empty, False to wait for more jobs.
@@ -68,6 +89,7 @@ async def work_async(once: bool = False, make_client=None) -> int:
             looked = time.monotonic()
             await sync_to_async(jobs.requeue_stale)()
             await sync_to_async(bot_tasks)()
+            await count_totals(make_client)
         while len(running) < concurrency:
             job = await sync_to_async(jobs.claim_next)()
             if job is None:

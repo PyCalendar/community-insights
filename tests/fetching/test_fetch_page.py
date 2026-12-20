@@ -5,11 +5,22 @@ import json
 import pytest
 from django.utils import timezone
 
-from community_insights.models import AccessToken, FetchJob
+from community_insights.models import AccessToken, FetchJob, Repository
 
-from ..fakes import FakeClient, item
+from ..fakes import FakeClient
 
 pytestmark = pytest.mark.django_db
+
+
+def never_asked(token, *args, **kwargs):
+    """A page never asks GitHub: the estimate comes from the database.
+
+    Args:
+        token: The token.
+        *args: Not used.
+        **kwargs: Not used.
+    """
+    pytest.fail("the page Fetch asked GitHub")
 
 
 def test_large_fetch_needs_a_limit(world, signed_in, monkeypatch):  # noqa: F811
@@ -19,8 +30,8 @@ def test_large_fetch_needs_a_limit(world, signed_in, monkeypatch):  # noqa: F811
     profile = Profile.of(world["user"])
     profile.fetch_limit = 3  # the suggested limit of the profile is also the threshold
     profile.save()
-    big = FakeClient(prs=[item(i, "a", "2026-01-01T00:00:00Z", reviews=[]) for i in range(1, 200)])
-    monkeypatch.setattr("community_insights.github.Client", lambda token: big)
+    Repository.objects.filter(full_name="o/empty").update(prs_total=199, issues_total=0)
+    monkeypatch.setattr("community_insights.github.Client", never_asked)
     pk = world["empty"].pk
     page = signed_in.get(f"/s/{pk}/fetch/").content.decode()
     assert "required: more than 3" in page and 'required value="3"' in page
@@ -88,8 +99,8 @@ def test_fetch_warns_when_the_points_of_the_hour_are_not_enough(world, signed_in
     """Fetch warns when the points of the hour are not enough."""
     from community_insights.models import Profile
 
-    big = FakeClient(prs=[item(i, "a", "2026-01-01T00:00:00Z", reviews=[]) for i in range(1, 400)])
-    monkeypatch.setattr("community_insights.github.Client", lambda token: big)
+    Repository.objects.filter(full_name="o/empty").update(prs_total=399, issues_total=0)
+    monkeypatch.setattr("community_insights.github.Client", never_asked)
     # no linked account: only the own token, with 5 points per hour
     from allauth.socialaccount.models import SocialToken
 
@@ -117,3 +128,14 @@ def test_small_fetches_need_no_limit(world, signed_in, monkeypatch):  # noqa: F8
     monkeypatch.setattr("community_insights.github.Client", lambda token: FakeClient())
     page = signed_in.get(f"/s/{world['empty'].pk}/fetch/").content.decode()
     assert "required: more than" not in page
+
+
+def test_the_page_fetch_never_asks_github(world, signed_in, client, monkeypatch):  # noqa: F811
+    """Signed in or not: the estimate comes from the totals in the database."""
+    from community_insights.github import anonymous
+
+    monkeypatch.setattr("community_insights.github.Client", never_asked)
+    monkeypatch.setattr(anonymous.AnonymousClient, "get", never_asked)
+    Repository.objects.filter(full_name="o/empty").update(prs_total=None, issues_total=None)
+    page = signed_in.get(f"/s/{world['empty'].pk}/fetch/").content.decode()
+    assert "not counted yet" in page

@@ -12,7 +12,7 @@
   <thead><tr><th>{% translate "Repository" %}</th><th class="text-end">{% translate "On GitHub" %}</th><th class="text-end">{% translate "Downloaded" %}</th><th class="text-end">{% translate "API points" %}</th></tr></thead>
   <tbody>{% for e in estimates %}<tr>
     <td>{{ e.repository.full_name }}</td>
-    <td class="text-end">{% if e.prs is None %}{% translate "not visible" %}{% else %}{{ e.items }}{% endif %}</td>
+    <td class="text-end">{% if e.prs is None %}{% translate "not counted yet" %}{% else %}{{ e.items }}{% endif %}</td>
     <td class="text-end">{{ e.cached }}</td>
     <td class="text-end">{{ e.points }}</td>
   </tr>{% endfor %}</tbody>

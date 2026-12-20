@@ -176,6 +176,62 @@ async def estimate(repositories, client, anonymous: bool = False) -> list[Estima
     return await sync_to_async(estimates_of)(repositories, totals, set(unknown), anonymous)
 
 
+async def count_unknown(make_client=None) -> int:
+    """Count the items of the repositories never counted, in the worker.
+
+    The page Fetch estimates from the totals in the database; a repository added since the
+    last fetch has none yet. The worker counts them with the tokens shared on this site, one
+    point per 50 repositories; without shared tokens nothing is counted. A repository the
+    tokens cannot see is not asked again.
+
+    Args:
+        make_client: Makes the GitHub client of a token, ``github.Client`` if None; tests give a
+            fake one.
+
+    Returns:
+        How many repositories were asked.
+    """
+    from ..tokens import TokenPool, entries_for
+
+    unknown = await sync_to_async(list)(Repository.objects.filter(totals_checked_at__isnull=True))
+    entries = await sync_to_async(entries_for)(None, make_client) if unknown else []
+    if not entries:
+        return 0
+    pool = TokenPool(entries)
+    try:
+        await estimate(unknown, pool)
+    finally:
+        await pool.close()
+    await sync_to_async(
+        Repository.objects.filter(
+            pk__in=[r.pk for r in unknown], totals_checked_at__isnull=True
+        ).update
+    )(totals_checked_at=timezone.now())
+    return len(unknown)
+
+
+def stored_estimates(repositories, anonymous: bool = False) -> list[Estimate]:
+    """The estimates from the totals stored by the last fetches, without asking GitHub.
+
+    A page never asks GitHub: the totals come from the database, as the last fetch or count
+    of the worker stored them; a repository never counted has none.
+
+    Args:
+        repositories: The repositories.
+        anonymous: True to count the requests without a token instead of points.
+
+    Returns:
+        The estimate of each repository.
+    """
+    repositories = list(repositories)
+    totals = {
+        r.full_name: (r.prs_total, r.issues_total)
+        for r in repositories
+        if r.prs_total is not None and r.issues_total is not None
+    }
+    return estimates_of(repositories, totals, anonymous=anonymous)
+
+
 def estimates_of(
     repositories, totals: dict, asked: AbstractSet[str] = frozenset(), anonymous: bool = False
 ) -> list[Estimate]:

@@ -1,6 +1,5 @@
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -30,6 +29,7 @@ from .scope import (
     scope_view,
     stats_page,
 )
+from .stamped import stamped
 
 # the names of the keys the table can be sorted by, as the titles of its columns
 SORT_NAMES = {
@@ -163,7 +163,7 @@ def sorting(request, scope: Scope, keys: list[str]) -> list[tuple]:
 def replies(request, scope):
     """Whether the authors of pull requests answered the comments and reviews they got.
 
-    What changed on GitHub is fetched first, waiting a few seconds at most.
+    A signed-in person queues a fetch of what changed; the page shows what is stored.
 
     Args:
         request: The request, with the time range.
@@ -173,9 +173,10 @@ def replies(request, scope):
         The page.
     """
     scope = scope_of(request, scope)
-    fetched = pipeline.refresh(
+    pipeline.refresh(
         scope.repositories,
         owner_of(scope),
+        request.user,
         reason=_("Replies of %(title)s") % {"title": scope.title},
         reason_url=request.path,
         use=page_use(scope),
@@ -200,7 +201,6 @@ def replies(request, scope):
             "people": people,
             "authors": len({pull.author.lower() for pull in pulls}),
             "sorting": sorting(request, scope, keys),
-            "fetched": fetched,
             # only where commits count: without them a reply by a commit is not seen
             "commits_unread": stats.commits_unread(scope.repositories) if scope.commits else 0,
             "counts": {
@@ -216,7 +216,7 @@ def person_replies(request, scope, login):
     """The pull requests of a person and whether the person answered the feedback on them.
 
     Those without reply first, the open ones before the closed ones. What changed on GitHub
-    is fetched first, waiting a few seconds at most.
+    is queued for a signed-in person; the page shows what is stored.
 
     Args:
         request: The request, with the time range.
@@ -227,9 +227,10 @@ def person_replies(request, scope, login):
         The page.
     """
     scope = scope_of(request, scope)
-    fetched = pipeline.refresh(
+    pipeline.refresh(
         scope.repositories,
         owner_of(scope),
+        request.user,
         reason=_("Replies of %(login)s") % {"login": login},
         reason_url=request.path,
         use=page_use(scope),
@@ -264,7 +265,6 @@ def person_replies(request, scope, login):
             "person": found[0] if found else None,
             "pulls": sorted(pulls, key=stats.pull_order),
             "preview": with_options(badge_path(scope, login), scope.drafts, scope.commits),
-            "fetched": fetched,
         },
     )
 
@@ -435,14 +435,6 @@ def reply_badge_of(
     Returns:
         The badge: green, yellow or red; grey without feedback.
     """
-    pipeline.refresh(
-        repositories,
-        user,
-        reason=f"Badge of {login}",
-        reason_url=reason_url,
-        timeout=settings.AUTO_FETCH_BADGE_TIMEOUT,
-        use=use,
-    )
     found = stats.replies(
         repositories, Classifier(user), login=login, drafts=drafts, commits=commits
     )
@@ -479,6 +471,7 @@ def reply_data(login: str, person, page: str | None) -> dict:
     return found
 
 
+@stamped
 def reply_badge(request, token, login, extension="svg"):
     """The badge of replies of a person in a project: the secret token is the access.
 
@@ -503,6 +496,7 @@ def reply_badge(request, token, login, extension="svg"):
     )
 
 
+@stamped
 def public_reply_badge(request, scope, login, extension="svg"):
     """The badge of replies of a person in public repositories, with the default classes.
 

@@ -70,8 +70,8 @@ def test_the_details_cost_one_point_per_50(replied):
 def test_the_page_fetch_chooses_what_to_read(replied, signed_in, monkeypatch):
     """read=details shows the choice and the estimate without asking GitHub."""
     monkeypatch.setattr(
-        "community_insights.pipeline.estimate_for",
-        lambda *a: pytest.fail("GitHub is not asked for the details"),
+        "community_insights.pipeline.stored_estimates",
+        lambda *a, **k: pytest.fail("only the details are estimated"),
     )
     page = signed_in.get(f"/s/{replied['project'].pk}/fetch/?read=details").content.decode()
     assert "The commits and closers of pull requests read before" in page
@@ -150,11 +150,11 @@ def test_the_estimate_counts_the_details(replied, signed_in, monkeypatch):
     """The page Fetch adds the requests for the details to the points of a fetch."""
     from community_insights.pipeline import Estimate
 
-    def estimate_for(user, repositories, use=None):
+    def stored_estimates(repositories, anonymous=False):
         """No points for the changes, as if nothing changed."""
-        return [Estimate(r, prs=1, issues=0, cached=1, points=0) for r in repositories], [], 0
+        return [Estimate(r, prs=1, issues=0, cached=1, points=0) for r in repositories]
 
-    monkeypatch.setattr("community_insights.pipeline.estimate_for", estimate_for)
+    monkeypatch.setattr("community_insights.pipeline.stored_estimates", stored_estimates)
     page = signed_in.get(f"/s/{replied['project'].pk}/fetch/").content.decode()
     assert '<td class="text-end">1</td>\n  </tr>' in page, "one request for PR 12"
 

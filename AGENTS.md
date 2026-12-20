@@ -50,6 +50,11 @@ see also [Contribute](https://community-insights.readthedocs.io/en/latest/contri
   check it.
 - Pages and statistics never ask GitHub; only fetches do. The tests never use the
   network: GitHub is faked (`tests/fakes/`).
+- Never a web request in a request of the site: a page, a badge, a form or any other
+  answer only reads and writes the database. Every request to GitHub (or any other
+  web service) runs in the fetch worker, in the background; the page queues a job and
+  shows its progress bar, and never waits for it. A visitor who is not signed in
+  queues no fetch by opening a page.
 - Small classes with one responsibility, low coupling: see `docs/how-to/develop.rst`.
 - JavaScript never lives in templates: no `<script>` with code, no `onclick=` or
   other event attributes, no `javascript:` links. It is in `static/js/`, loaded

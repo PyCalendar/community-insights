@@ -345,11 +345,8 @@ SLOW_BOT_VISITORS["LINK_PREVIEW_AGENTS"] = env(
 USER_MAX_ITEMS = env.int("USER_MAX_ITEMS", default=100_000)
 FETCH_CONCURRENCY = env.int("FETCH_CONCURRENCY", default=4)  # jobs at the same time
 GITHUB_MAX_CONCURRENT = env.int("GITHUB_MAX_CONCURRENT", default=20)  # requests
-# the replies page and its badges fetch what changed first, waiting at most so many seconds
-# (0: they never fetch), for repositories not fetched for so many minutes
-AUTO_FETCH_TIMEOUT = env.float("AUTO_FETCH_TIMEOUT", default=10)
-# badges in a README are loaded through the image proxy of GitHub, which waits only seconds
-AUTO_FETCH_BADGE_TIMEOUT = env.float("AUTO_FETCH_BADGE_TIMEOUT", default=4)
+# the replies page queues a fetch for a signed-in person, never waiting for it, of the
+# repositories not fetched for so many minutes
 AUTO_FETCH_AFTER_MINUTES = env.float("AUTO_FETCH_AFTER_MINUTES", default=15)
 
 # OpenStreetMap's search finds the places of locations that GeoNames does not know; the fetch

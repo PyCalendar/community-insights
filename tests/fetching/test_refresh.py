@@ -1,13 +1,13 @@
-"""The page of replies and its badges fetch what changed first, waiting a few seconds."""
+"""A signed-in person on the page of replies queues a fetch of what changed; nothing waits."""
 
 from datetime import timedelta
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from community_insights import pipeline
 from community_insights.models import FetchJob, Repository
-from community_insights.pipeline.refresh import POLL
 
 from ..data import replies_client
 from ..factories import AccessTokenFactory, FetchJobFactory
@@ -36,45 +36,57 @@ def repositories():
     return Repository.objects.all()
 
 
+VISITOR = AnonymousUser()
+
+
 def test_an_outdated_repository_is_fetched_with_the_tokens_of_the_owner(outdated):
-    """The owner has a token: the fetch runs with it, and the page waited for it."""
+    """The owner has a token and opens the page: a fetch with it is queued."""
     AccessTokenFactory(user=outdated["user"])
-    assert pipeline.refresh(repositories(), outdated["user"], reason="test")
+    assert pipeline.refresh(repositories(), outdated["user"], outdated["user"], reason="test")
     job = FetchJob.objects.get()
-    assert (job.user, job.status, job.reason) == (outdated["user"], FetchJob.DONE, "test")
-    assert Repository.objects.get().fetched_at > timezone.now() - timedelta(minutes=1)
+    assert (job.user, job.reason) == (outdated["user"], "test")
 
 
-def test_visitors_use_the_shared_tokens(outdated):
-    """A public page fetches with the points others share."""
+def test_signed_in_people_use_the_shared_tokens_of_public_pages(outdated):
+    """A public page of a signed-in person fetches with the points others share."""
     AccessTokenFactory(shared_percent=10)
-    assert pipeline.refresh(repositories(), None, reason="test")
+    assert pipeline.refresh(repositories(), None, outdated["user"], reason="test")
     assert FetchJob.objects.get().user is None
 
 
+def test_visitors_queue_nothing(outdated):
+    """Not signed in: opening a page never queues a fetch, whatever tokens there are."""
+    AccessTokenFactory(user=outdated["user"])
+    AccessTokenFactory(shared_percent=10)
+    assert not pipeline.refresh(repositories(), None, VISITOR, reason="test")
+    assert not pipeline.refresh(repositories(), outdated["user"], VISITOR, reason="test")
+    assert not FetchJob.objects.exists()
+
+
 def test_without_tokens_nothing_is_fetched(outdated):
-    """No token, nothing shared: the page shows itself at once."""
-    assert not pipeline.refresh(repositories(), None, reason="test")
-    assert not pipeline.refresh(repositories(), outdated["user"], reason="test")
+    """No token, nothing shared: nothing is queued."""
+    assert not pipeline.refresh(repositories(), None, outdated["user"], reason="test")
+    assert not pipeline.refresh(repositories(), outdated["user"], outdated["user"], reason="t")
     assert not FetchJob.objects.exists()
 
 
 def test_without_points_left_nothing_is_fetched(outdated):
-    """A token that used its points of this hour does not wait for a fetch."""
+    """A token that used its points of this hour queues no fetch."""
     token = AccessTokenFactory(user=outdated["user"], shared_percent=0)
     token.hour_started = timezone.now()
     token.used_in_hour = token.max_points
     token.save()
-    assert not pipeline.refresh(repositories(), outdated["user"], reason="test")
+    assert not pipeline.refresh(repositories(), outdated["user"], outdated["user"], reason="t")
     assert not FetchJob.objects.exists()
 
 
 def test_fresh_and_never_read_repositories_are_not_fetched(replied):
     """Read a minute ago, or never: a never read one needs the page Fetch."""
-    AccessTokenFactory(user=replied["user"])
-    assert not pipeline.refresh(repositories(), replied["user"], reason="test")
+    user = replied["user"]
+    AccessTokenFactory(user=user)
+    assert not pipeline.refresh(repositories(), user, user, reason="test")
     Repository.objects.update(fetched_at=None)
-    assert not pipeline.refresh(repositories(), replied["user"], reason="test")
+    assert not pipeline.refresh(repositories(), user, user, reason="test")
     assert not FetchJob.objects.exists()
 
 
@@ -82,115 +94,73 @@ def test_a_recent_job_is_not_repeated(outdated):
     """A job of the last minutes, also a failed one, is not queued again."""
     AccessTokenFactory(user=outdated["user"])
     FetchJobFactory(repository=outdated["repository"], status=FetchJob.FAILED)
-    assert not pipeline.refresh(repositories(), outdated["user"], reason="test")
+    assert not pipeline.refresh(repositories(), outdated["user"], outdated["user"], reason="t")
     assert FetchJob.objects.count() == 1
 
 
-def test_a_timeout_of_0_turns_it_off(outdated, settings):
-    """AUTO_FETCH_TIMEOUT=0: pages and badges never fetch."""
-    AccessTokenFactory(user=outdated["user"])
-    settings.AUTO_FETCH_TIMEOUT = 0
-    assert not pipeline.refresh(repositories(), outdated["user"], reason="test")
-    assert not FetchJob.objects.exists()
-
-
-def test_the_page_waits_at_most_the_timeout(outdated, settings):
-    """The worker is elsewhere and slow: after the timeout the page shows what is there."""
+def test_the_page_never_waits_for_the_fetch(outdated, settings):
+    """The worker is elsewhere: the job is queued and the page goes on at once."""
     AccessTokenFactory(user=outdated["user"])
     settings.FETCH_WORKER = "external-separate-container"  # nobody runs the job here
-    times = iter([0.0, 0.5, 10.5])
-    slept = []
-    found = pipeline.refresh(
-        repositories(),
-        outdated["user"],
-        reason="test",
-        timeout=10,
-        sleep=slept.append,
-        clock=lambda: next(times),
-    )
-    assert not found
-    assert slept == [POLL]
-    assert FetchJob.objects.get().status == FetchJob.QUEUED, "it continues later"
+    assert pipeline.refresh(repositories(), outdated["user"], outdated["user"], reason="test")
+    assert FetchJob.objects.get().status == FetchJob.QUEUED, "the worker reads it later"
 
 
-def test_the_page_of_replies_fetches_first(outdated, signed_in):
-    """The page reads what changed, then shows it."""
+def test_the_page_of_replies_queues_a_fetch_for_signed_in_people(outdated, signed_in, settings):
+    """The page shows what is stored at once, with the progress bar of the queued fetch."""
     AccessTokenFactory(user=outdated["user"])
+    settings.FETCH_WORKER = "external-separate-container"
     page = signed_in.get(f"/s/{outdated['project'].pk}/replies/").content.decode()
-    assert "What changed on GitHub was read just now." in page
-    assert FetchJob.objects.get().reason_url == "/s/o~r/replies/", "the public address"
+    job = FetchJob.objects.get()
+    assert job.reason_url == "/s/o~r/replies/", "the public address"
+    assert job.status == FetchJob.QUEUED
+    assert 'hx-get="/s/o~r/progress.json"' in page, "the progress bar follows it"
+    assert "read just now" not in page
 
 
-def test_the_badge_of_a_project_fetches_with_the_tokens_of_its_owner(outdated, client):
-    """The secret badge fetches with the tokens of whoever made the project."""
-    AccessTokenFactory(user=outdated["user"])
-    token = outdated["project"].badge_token
-    assert client.get(f"/badge/{token}/replies/cid.svg").status_code == 200
-    assert FetchJob.objects.get().user == outdated["user"]
+def test_visitors_of_the_page_of_replies_queue_nothing(outdated, client):
+    """A visitor sees what is stored; even tokens allowed for public pages are not used."""
+    from community_insights.models import TokenGrant
+
+    token = AccessTokenFactory(user=outdated["user"], shared_percent=10)
+    TokenGrant.objects.create(token=token, kind=TokenGrant.PAGES, scope="o~r", percent=10)
+    assert client.get("/s/o~r/replies/").status_code == 200
+    assert client.get("/s/o~r/replies/cid/").status_code == 200
+    assert not FetchJob.objects.exists()
 
 
-def test_the_public_badge_fetches_with_the_shared_tokens(outdated, client):
-    """The public badge fetches with the points others share, as a visitor."""
-    AccessTokenFactory(shared_percent=10)
-    assert client.get("/badge/s/o~r/replies/cid.svg").status_code == 200
-    assert FetchJob.objects.get().user is None
+def test_badges_queue_nothing_and_are_kept_an_hour(outdated, client):
+    """Badges show what the last fetch read: no fetch, with any tokens."""
+    from community_insights.models import TokenGrant
 
-
-def test_badges_wait_shorter_and_are_kept_an_hour(replied, client, monkeypatch, settings):
-    """The image proxy of GitHub waits only seconds: badges wait AUTO_FETCH_BADGE_TIMEOUT."""
-    waited = []
-    monkeypatch.setattr(
-        "community_insights.pipeline.refresh",
-        lambda *args, timeout=None, **kwargs: waited.append(timeout),
-    )
-    settings.AUTO_FETCH_BADGE_TIMEOUT = 4
+    token = AccessTokenFactory(user=outdated["user"], shared_percent=10)
+    TokenGrant.objects.create(token=token, kind=TokenGrant.BADGES, scope="o", percent=10)
     response = client.get("/badge/s/o~r/replies/cid.svg")
-    assert waited == [4]
+    assert response.status_code == 200
     assert response["Cache-Control"] == "public, max-age=3600"
+    again = client.get("/badge/s/o~r/replies/cid.svg", HTTP_IF_NONE_MATCH=response["ETag"])
+    assert again.status_code == 304, "kept until the data changes"
+    secret = outdated["project"].badge_token
+    assert client.get(f"/badge/{secret}/replies/cid.svg").status_code == 200
+    assert not FetchJob.objects.exists()
     page = client.get("/s/o~r/badges/cid/").content.decode()
     assert "keep each badge for one hour" in page
+    assert "It shows what the last fetch read." in page
 
 
-def test_a_public_badge_reads_with_the_tokens_allowed_for_it(outdated, client):
-    """A token allowed for the badges of the owner o: the badge of o~r fetches with it."""
-    from community_insights.models import TokenGrant
-
-    token = AccessTokenFactory(user=outdated["user"], shared_percent=0)
-    TokenGrant.objects.create(token=token, kind=TokenGrant.BADGES, scope="o", percent=10)
-    assert client.get("/badge/s/o~r/replies/cid.svg").status_code == 200
-    job = FetchJob.objects.get()
-    assert (job.user, job.use_kind, job.use_scope, job.use_login) == (None, "badges", "o~r", "cid")
-    assert job.status == FetchJob.DONE
-    assert token.grants.get().used_in_hour > 0, "the points of the grant were used"
-
-
-def test_a_token_allowed_for_another_badge_does_not_update_this_one(outdated, client):
-    """Allowed for the badge of ben only, and nothing shared: the badge of cid is not updated."""
-    from community_insights.models import TokenGrant
-
-    token = AccessTokenFactory(user=outdated["user"], shared_percent=0)
-    TokenGrant.objects.create(
-        token=token, kind=TokenGrant.BADGES, scope="o~r", login="ben", percent=10
-    )
-    client.get("/badge/s/o~r/replies/cid.svg")
-    assert not FetchJob.objects.exists()
-    client.get("/badge/s/o~r/replies/ben.svg")
-    assert FetchJob.objects.get().use_login == "ben"
-
-
-def test_public_pages_read_with_the_tokens_allowed_for_them(outdated, client):
-    """A token allowed for the public pages of o~r: the page of replies fetches with it."""
+def test_public_pages_read_with_the_tokens_allowed_for_them(outdated, signed_in):
+    """A token allowed for the public pages of o~r: a signed-in person's page fetches with it."""
     from community_insights.models import TokenGrant
 
     token = AccessTokenFactory(user=outdated["user"], shared_percent=0)
     TokenGrant.objects.create(token=token, kind=TokenGrant.PAGES, scope="o~r", percent=10)
-    client.get("/s/o~r/replies/")
+    signed_in.get("/s/o~r/replies/")
     job = FetchJob.objects.get()
     assert (job.use_kind, job.use_scope, job.status) == ("pages", "o~r", FetchJob.DONE)
 
 
 def test_visitors_fetch_with_the_tokens_allowed_for_them(outdated, client):
-    """Update of a visitor in o~r uses the grants for its visitors."""
+    """Update of a visitor in o~r uses the grants for its visitors: a click, not a visit."""
     from community_insights.models import TokenGrant
 
     token = AccessTokenFactory(user=outdated["user"], shared_percent=0)

@@ -63,14 +63,21 @@ def stamped(view):
             if response.status_code != 200:
                 add_never_cache_headers(response)
                 return response
-            kept = (response.content, response["Content-Type"], response.get("Cache-Control"))
+            kept = (
+                response.content,
+                response["Content-Type"],
+                response.get("Cache-Control"),
+                response.get("Access-Control-Allow-Origin"),
+            )
             cache.set(f"stamped:{found}", kept, data_stamp.KEEP)
-        content, content_type, cache_control = kept
+        content, content_type, cache_control, origin = kept
         if etag in parse_etags(request.headers.get("If-None-Match", "")):
             response = HttpResponseNotModified()
         else:
             response = HttpResponse(content, content_type=content_type)
         response["ETag"] = etag
+        if origin:  # the JSON of a badge, read by other sites
+            response["Access-Control-Allow-Origin"] = origin
         if cache_control:  # chosen by the view, such as the 15 minutes of a badge
             response["Cache-Control"] = cache_control
         else:  # the browser keeps it, but asks each time: 304 while the data is the same

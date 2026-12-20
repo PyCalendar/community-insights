@@ -108,3 +108,43 @@ def test_the_estimate_counts_the_review_threads(user):  # noqa: F811
     assert with_threads >= 12 * THREAD_POINTS + 3
     repository.prs_synced_until = timezone.now()
     assert pipeline.points_for(repository, 125, 0, 120) == 4 + 1 * THREAD_POINTS, "5 changed"
+
+
+def test_the_worker_counts_the_repositories_never_counted(user):  # noqa: F811
+    """With shared tokens, once: the page Fetch then estimates from the database."""
+    from community_insights.pipeline.worker import count_totals
+    from tests.factories import AccessTokenFactory
+
+    new = store_repository(repo("o/new"))
+    secret = store_repository(repo("o/secret"))
+    client = FakeClient(
+        prs=[item(i, "a", "2026-01-01T00:00:00Z", reviews=[]) for i in range(7)],
+        hidden={"o/secret"},
+    )
+    assert run(count_totals, lambda token: client) == 0, "without shared tokens, nothing"
+    AccessTokenFactory(shared_percent=10)
+    assert run(count_totals, lambda token: client) == 2
+    new.refresh_from_db()
+    secret.refresh_from_db()
+    assert (new.prs_total, new.issues_total) == (7, 0)
+    assert secret.prs_total is None and secret.totals_checked_at is not None, "not asked again"
+    requests = client.requests
+    assert run(count_totals, lambda token: client) == 0
+    assert client.requests == requests
+    (estimate,) = pipeline.stored_estimates([new])
+    assert estimate.prs == 7 and estimate.points > 0
+
+
+def test_a_failed_count_does_not_stop_the_worker(user, monkeypatch):  # noqa: F811
+    """GitHub fails: the error is logged and the fetches go on."""
+    import importlib
+
+    from community_insights.pipeline import worker
+
+    async def failing(make_client=None):
+        """GitHub fails."""
+        raise RuntimeError("GitHub is down")
+
+    module = importlib.import_module("community_insights.pipeline.estimate")  # not the function
+    monkeypatch.setattr(module, "count_unknown", failing)
+    assert run(worker.count_totals) == 0

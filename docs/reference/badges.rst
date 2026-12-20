@@ -94,7 +94,7 @@ Which pull requests count is explained in :ref:`which-pull-requests-count`. The 
 
 The JSON of the badge has the row of the table of replies: ``pull_requests``, ``merged``, ``counted``, ``with_feedback``, ``replied``, ``not_replied``, ``not_replied_open`` and ``not_replied_closed`` (the numbers by repository), ``closed_by_others``, ``status`` (``green``, ``yellow``, ``red``, or ``null`` for grey) and the ``page`` of the replies of the person.
 
-Before it answers, a badge of replies reads what changed on GitHub if the repositories were read longer ago than ``AUTO_FETCH_AFTER_MINUTES``, waiting at most ``AUTO_FETCH_BADGE_TIMEOUT`` seconds, 4 by default (see :doc:`configuration`): GitHub shows the images of a README through its image proxy, which waits only a few seconds. A badge of a project reads with the tokens of its owner; a badge of public repositories with the tokens allowed for its badges and the points shared for everybody (see :ref:`public-uses`). Browsers and the image proxy keep each badge for an hour, so a README shows a new colour at most an hour later.
+A badge of replies shows what the last fetch read: it never asks GitHub and starts no fetch. A fetch runs when somebody uses **Update**, or when a signed-in person opens the page of replies (see :doc:`replies`). A badge of a project is fetched with the tokens of its owner; a badge of public repositories with the tokens allowed for its badges and the points shared for everybody (see :ref:`public-uses`). Browsers and the image proxy keep each badge for an hour, so a README shows a new colour at most an hour later.
 
 .. _suggestion-badge-addresses:
 

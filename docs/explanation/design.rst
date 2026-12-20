@@ -60,7 +60,7 @@ The site reads GitHub with the accounts and tokens of the people who use it. The
 Tokens and privacy
 ==================
 
-The token of the signed-in user reads GitHub. A project only contains repositories this token could see when it was added. Badges contain no token: the badge of the response time reads the database only; a badge of replies and the page Replies first queue a fetch of what changed, read by the worker with the tokens of the owner of the project or the shares allowed for them, and wait a few seconds for it. A page or a badge never asks GitHub itself.
+The token of the signed-in user reads GitHub. A project only contains repositories this token could see when it was added. Badges contain no token: the badge of the response time reads the database only; the page Replies queues a fetch of what changed when a signed-in person opens it, read by the worker with the tokens of the owner of the project or the shares allowed for them, and shows what is stored at once; its progress bar follows the fetch. A page, a badge or any other answer of the site never asks GitHub and never waits for it: they read the database, and only the fetch worker sends requests to GitHub, in the background.
 
 The protection against bots counts the requests of visitors without an account per address in Redis, for at most an hour: the limits of pages and downloads keep the addresses as hashes, the short limits of ``django-waf`` keep them as they are. ``django-waf`` keeps the refused and suspicious requests, with their addresses and user agents, in the database for ``DJANGO_WAF_LOG_RETENTION_DAYS`` (7 days), to find crawlers spread over many addresses; the fetch worker deletes older ones. It sends nothing to other sites (``DJANGO_WAF_FEED_ENABLED`` is off).
 
