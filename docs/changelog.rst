@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.12.4 (2026-12-21)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The service was seen down because the start page took 4 to 22 seconds on each visit: the cache in files was full after 300 entries and deleted entries by chance, also the notes of when each table was written, so nothing stayed kept until the data changes. With Redis (``REDIS_URL``), the cache is now in Redis, which drops the keys used least recently; without it, the cache in files holds 20000 entries.
+
+
 0.12.3 (2026-12-21)
 -------------------
 
