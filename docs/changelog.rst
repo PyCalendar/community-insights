@@ -8,6 +8,22 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.12.0 (2026-12-21)
+-------------------
+
+New features
+~~~~~~~~~~~~
+
+- Under heavy load, every visitor who is not signed in solves the puzzle first, and the puzzle says that the site is under heavy load (``django-slow-bot-visitors`` 0.5, ``LOAD_SLOW_PER_MINUTE``, ``LOAD_SLOW_SECONDS``, ``LOAD_HOLD_SECONDS``). Who solved it goes on as usual; badges, charts and downloads are never held up.
+- Visitors who are not signed in and badges queue a fetch again, but only for repositories read longer ago than ``AUTO_FETCH_STALE_HOURS``, a day by default; the requests that come at the same time share one check, which queues at most one fetch. No page waits for it.
+
+
+Maintenance
+~~~~~~~~~~~
+
+- Every dependency is pinned to an exact version.
+
+
 0.11.1 (2026-12-20)
 -------------------
 

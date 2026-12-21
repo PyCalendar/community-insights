@@ -1,1 +1,0 @@
-Visitors who are not signed in and badges queue a fetch again, but only for repositories read longer ago than ``AUTO_FETCH_STALE_HOURS``, a day by default; the requests that come at the same time share one check, which queues at most one fetch. No page waits for it.
