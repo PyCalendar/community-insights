@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from .. import errors
+from .. import data_stamp, errors
 from ..models import FetchJob
 
 
@@ -133,6 +133,8 @@ def finish(job: FetchJob, status: str, outcome) -> FetchJob:
     if status == FetchJob.DONE:
         job.items_expected = max(job.items_expected, job.items_done)
     job.save()
+    # the people and their places read by the fetch are noted with its repository, too
+    data_stamp.touch(job.repository.pk)
     return job
 
 
@@ -146,6 +148,7 @@ def wait(job: FetchJob, error: errors.AllTokensUsedUp) -> FetchJob:
     Returns:
         The job, saved.
     """
+    data_stamp.touch(job.repository.pk)  # what it read so far
     job.status, job.not_before = FetchJob.QUEUED, error.reset_at
     job.message, job.error_code = str(error), error.code
     job.save()

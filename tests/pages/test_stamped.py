@@ -75,11 +75,64 @@ def test_a_kept_image_is_not_drawn_again(synced, signed_in, monkeypatch):
 
 def test_changed_data_gives_a_new_etag(synced, signed_in):
     """A change of the data, such as a fetch, gives a new ETag and a new image."""
+    from community_insights.sync import store
+
     etag = signed_in.get(chart_url())["ETag"]
     Item.objects.filter(number=1).update(title="changed")
+    store.changed(synced)  # as the store notes what it writes
     answer = signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag)
     assert answer.status_code == 200
     assert answer["ETag"] != etag
+
+
+def test_a_fetch_of_another_repository_keeps_the_image(synced, signed_in):
+    """Each repository has its stamp: what another fetch stores leaves the image of this one."""
+    from community_insights.sync import store_repository
+    from tests.fakes import repo
+
+    etag = signed_in.get(chart_url())["ETag"]
+    other = store_repository(repo("x/other", 3))
+    Item.objects.create(
+        repository=other,
+        kind=Item.PR,
+        number=1,
+        state="open",
+        created_at=timezone.now(),
+        updated_at=timezone.now(),
+    )
+    assert signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag).status_code == 304
+    store_repository(repo("o/r", 9))  # a fetch of this one
+    assert signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag).status_code == 200
+
+
+def test_a_change_of_a_project_gives_a_new_image(synced, signed_in):
+    """Projects and classes of people are shared by all repositories: they change all stamps."""
+    etag = signed_in.get(chart_url())["ETag"]
+    Project.objects.update(target="o/r, o/s")
+    assert signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag).status_code == 200
+
+
+def test_the_end_of_a_fetch_gives_a_new_image(synced, signed_in):
+    """The people and places a fetch read are noted with its repository when the job ends."""
+    from community_insights import pipeline
+    from community_insights.models import FetchJob, Person
+
+    etag = signed_in.get(chart_url())["ETag"]
+    Person.objects.create(login="newcomer", name="New")
+    assert signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag).status_code == 304
+    job = FetchJob.objects.create(repository=synced, status=FetchJob.RUNNING)
+    pipeline.jobs.finish(job, FetchJob.DONE, "read")
+    assert signed_in.get(chart_url(), HTTP_IF_NONE_MATCH=etag).status_code == 200
+
+
+def test_an_address_without_repositories_has_the_stamp_of_all_data(rf):
+    """What is not known by its address keeps the stamp of all the data, as before."""
+    request = rf.get("/")
+    request.user = AnonymousUser()
+    assert stamped.repositories_of(request, {}) is None
+    assert stamped.repositories_of(request, {"scope": "nobody~nothing"}) is None
+    assert stamped.repositories_of(request, {"scope": "1"}) is None, "visitors have no projects"
+    assert stamped.repositories_of(request, {"token": "no such token"}) is None
 
 
 def test_the_next_hour_gives_a_new_etag(synced, signed_in, monkeypatch):

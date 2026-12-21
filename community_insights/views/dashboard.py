@@ -113,13 +113,12 @@ def numbers_of(user, repositories) -> dict:
         How many repositories, the counts, the median first response and how
         complete the data is.
     """
+    ids = sorted(repositories.values_list("pk", flat=True))
     counts, seconds = data_stamp.kept(
         "card_numbers",
-        [
-            sorted(repositories.values_list("pk", flat=True)),
-            user.pk if user.is_authenticated else "",
-        ],
+        [ids, user.pk if user.is_authenticated else ""],
         lambda: card_numbers(user, repositories),
+        repositories=ids,
     )
     return {
         "repositories": repositories.count(),

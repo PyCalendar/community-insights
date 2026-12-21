@@ -34,6 +34,46 @@ def key(request, view: str, stamp: str) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
+def repositories_of(request, kwargs) -> list[int] | None:
+    """The repositories an image of the address is drawn from, before the view checks access.
+
+    Only to choose the stamp: the view still checks who may see it. A public scope names
+    repositories or owners, a scope of projects their numbers, a badge of a project its
+    secret token.
+
+    Args:
+        request: The request, for the projects of the user (``all``).
+        kwargs: The arguments of the address, such as ``scope`` or ``token``.
+
+    Returns:
+        The ids of the repositories, or None if they are not known: then the stamp of all
+        the data.
+    """
+    from django.http import Http404
+
+    from ..models import Project, Repository
+    from .scope import PROJECTS, public_repositories
+
+    if "token" in kwargs:
+        projects = Project.objects.filter(badge_token=kwargs["token"])
+    elif "scope" in kwargs:
+        text = str(kwargs["scope"])
+        if not PROJECTS.match(text):
+            try:
+                return sorted(public_repositories(text).values_list("pk", flat=True))
+            except Http404:
+                return None
+        if not request.user.is_authenticated:
+            return None
+        projects = request.user.projects.all()
+        if text != "all":
+            projects = projects.filter(pk__in=[int(part) for part in text.split("-")])
+    else:
+        return None
+    found = Repository.objects.filter(projects__in=projects).distinct()
+    return sorted(found.values_list("pk", flat=True)) or None
+
+
 def stamped(view):
     """Keep what the view answers until the data changes; answer with an ETag.
 
@@ -50,7 +90,7 @@ def stamped(view):
 
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
-        stamp = data_stamp.stamp()
+        stamp = data_stamp.stamp(repositories=repositories_of(request, kwargs))
         if stamp is None or request.method not in ("GET", "HEAD"):
             response = view(request, *args, **kwargs)
             add_never_cache_headers(response)

@@ -357,10 +357,11 @@ class Scope:
         Returns:
             The contributors (stats.Contributor).
         """
+        ids = sorted(self.repositories.values_list("pk", flat=True))
         return data_stamp.kept(
             "contributors",
             [
-                sorted(self.repositories.values_list("pk", flat=True)),
+                ids,
                 classified,
                 self.user.pk if self.user.is_authenticated else "",
                 [c.pk for c in self.chosen] if self.chosen is not None else None,
@@ -375,6 +376,7 @@ class Scope:
                 until=self.until,
                 drafts=self.drafts,
             ),
+            repositories=ids,
         )
 
     def pull_replies(self, login: str = "") -> list:
@@ -389,10 +391,11 @@ class Scope:
         Returns:
             The pull requests (stats.PullReply).
         """
+        ids = sorted(self.repositories.values_list("pk", flat=True))
         return data_stamp.kept(
             "pull_replies",
             [
-                sorted(self.repositories.values_list("pk", flat=True)),
+                ids,
                 self.user.pk if self.user.is_authenticated else "",
                 [c.pk for c in self.chosen] if self.chosen is not None else None,
                 self.since,
@@ -410,6 +413,7 @@ class Scope:
                 drafts=self.drafts,
                 commits=self.commits,
             ),
+            repositories=ids,
         )
 
     def classifier(self) -> Classifier:

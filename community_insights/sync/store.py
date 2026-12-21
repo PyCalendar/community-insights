@@ -14,6 +14,7 @@ from django.db.models import F, Max, Min, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from .. import data_stamp
 from ..models import Commit, Event, Item, ItemCommit, Person, Repository, Suggestion
 from .events import closer, commits, is_bot
 
@@ -22,6 +23,20 @@ logger = logging.getLogger(__name__)
 PEOPLE_MAX_AGE = timedelta(days=30)
 # how much older than its pull request the first commit of a merged branch can be
 BRANCH_AGE = timedelta(days=30)
+
+
+def changed(repository: Repository) -> None:
+    """Note that data of the repository changed (data_stamp.touch): now and once committed.
+
+    The note after the commit is the one that counts: a page that read the data from before
+    the commit and kept it under the note of now is not used after it.
+
+    Args:
+        repository: The repository.
+    """
+    pk = repository.pk
+    data_stamp.touch(pk)
+    transaction.on_commit(lambda: data_stamp.touch(pk))
 
 
 def store_repository(data: dict) -> Repository:
@@ -46,6 +61,7 @@ def store_repository(data: dict) -> Repository:
             "fetched_at": timezone.now(),
         },
     )
+    changed(repository)
     return repository
 
 
@@ -65,6 +81,7 @@ def save_item(
         events: Its openings, comments and reviews, not saved yet.
         replace: True to replace the events stored, False to add the new ones.
     """
+    changed(repository)
     author = data.get("author") or {}
     item, _ = Item.objects.update_or_create(
         repository=repository,
@@ -171,6 +188,7 @@ def save_threads(repository: Repository, nodes: list[dict | None]) -> int:
     Returns:
         How many suggestions were stored.
     """
+    changed(repository)
     from .suggestions import suggestions_of
 
     stored = 0
@@ -201,6 +219,7 @@ def save_details(repository: Repository, nodes: list[dict | None]) -> int:
     Returns:
         How many were stored.
     """
+    changed(repository)
     stored = 0
     for data in nodes:
         if not data:  # GitHub no longer has it
@@ -280,6 +299,7 @@ def save_items(repository: Repository, kind: str, found: list[tuple], replace: b
         found: Pairs of an item as GitHub answered it and its events.
         replace: True to replace the events stored, False to add the new ones.
     """
+    changed(repository)
     for data, events in found:
         save_item(repository, kind, data, events, replace)
 
@@ -292,6 +312,7 @@ def save_commits(repository: Repository, nodes: list[dict]) -> None:
         repository: The repository.
         nodes: The commits: sha, login, name and time.
     """
+    changed(repository)
     Commit.objects.bulk_create(
         [
             Commit(
@@ -347,6 +368,7 @@ def finish_commits(repository: Repository, newest, total: int | None) -> None:
         newest: The time of the newest commit read, None for now.
         total: How many commits GitHub has, None if not known.
     """
+    changed(repository)
     repository.commits_synced_until = newest or timezone.now()
     if total is not None:
         repository.commits_total = total
@@ -364,6 +386,7 @@ def finish_kind(repository: Repository, kind: str, newest, total: int | None) ->
         newest: The newest change read, None for now.
         total: How many there are on GitHub, None if not known.
     """
+    changed(repository)
     repository.resume.pop(kind, None)
     if kind == Item.PR:
         repository.prs_synced_until = newest or timezone.now()

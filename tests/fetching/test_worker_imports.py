@@ -65,6 +65,7 @@ OWN = {
     "community_insights.apps",
     "community_insights.cache_url",  # the settings: which cache
     "community_insights.checks",
+    "community_insights.data_stamp",  # the store notes which repository changed
     "community_insights.cleanup",
     "community_insights.documents",
     "community_insights.errors",
@@ -77,6 +78,7 @@ OWN = {
     "community_insights.settings",
     "community_insights.sync",
     "community_insights.tokens",
+    "community_insights.version",  # in the stamp of the data
 }
 
 

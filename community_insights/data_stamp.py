@@ -5,6 +5,13 @@ processes share (gunicorn workers and the fetch worker). The stamp is made of th
 so an image or a page drawn from the data can be kept and sent again, with an ETag, until a
 table changes. It also holds the hour, because waiting times grow without any change of the
 data, and the version of the site, because a new version draws differently.
+
+What is drawn from some repositories has a stamp of them (``stamp(repositories)``): the
+tables of the data of repositories (``OF_REPOSITORIES``) count by a note of each repository,
+which a fetch sets when it stores something of it (``touch``). A fetch of one repository then
+leaves what is kept of all others. The people and their places are in these tables, too: a
+fetch sets the note of its repository, and the pages of other repositories of the same person
+show a new name or place within the hour.
 """
 
 import hashlib
@@ -22,7 +29,26 @@ KEEP = 24 * 3600  # seconds a result stays in the cache; a new stamp leaves it u
 # tables that a fetch writes for its own bookkeeping, with every request to GitHub: the
 # progress and sign of life of its job, the points left of its token. Nothing that is kept
 # reads them, so they are not in the stamp; otherwise a running fetch throws away everything.
-BOOKKEEPING = {"community_fetchjob", "community_accesstoken"}
+# Files made in the background (an ODS of the statistics) and the messages about them, too.
+BOOKKEEPING = {
+    "community_fetchjob",
+    "community_accesstoken",
+    "community_document",
+    "community_message",
+}
+# the tables of the data of repositories: in a stamp of repositories, the notes of these
+# repositories count for them (touch), not the notes of cachalot
+OF_REPOSITORIES = {
+    "community_repository",
+    "community_item",
+    "community_event",
+    "community_commit",
+    "community_itemcommit",
+    "community_suggestion",
+    "community_person",
+    "community_location",
+}
+NOTE = "data-stamp:repository:{}"
 
 
 def tables() -> list[str]:
@@ -61,11 +87,44 @@ def changed(table: str) -> float:
     return last
 
 
-def stamp(now: float | None = None) -> str | None:
-    """The stamp of the data at this moment.
+def touch(*repositories: int) -> None:
+    """Note that data of repositories changed now: their stamps change.
+
+    Called after the change is committed, so that nobody keeps the data from before under
+    the new stamp.
+
+    Args:
+        *repositories: The ids of the repositories.
+    """
+    if repositories:
+        now = time.time()
+        cache.set_many({NOTE.format(pk): now for pk in repositories}, None)
+
+
+def noted(repository: int) -> float:
+    """When the data of a repository last changed, as ``touch`` noted it.
+
+    A repository without a note (a new or cleared cache) gets one now, as tables do
+    (``changed``).
+
+    Args:
+        repository: The id of the repository.
+
+    Returns:
+        The time, in seconds since 1970.
+    """
+    key = NOTE.format(repository)
+    cache.add(key, time.time(), None)
+    return cache.get(key) or 0.0
+
+
+def stamp(now: float | None = None, repositories=None) -> str | None:
+    """The stamp of the data at this moment, of all of it or of some repositories.
 
     Args:
         now: The time in seconds since 1970; the current time if None.
+        repositories: The ids of the repositories what is kept is drawn from; None for all
+            the data.
 
     Returns:
         A hexadecimal hash, or None when cachalot is off, which notes no changes.
@@ -82,22 +141,29 @@ def stamp(now: float | None = None) -> str | None:
     build = version.get()
     parts = [str(build.get(key, "")) for key in ("version", "commit_full", "built")]
     parts.append(str(hour))
-    parts += [f"{table}={changed(table)!r}" for table in tables()]
+    if repositories is None:
+        parts += [f"{table}={changed(table)!r}" for table in tables()]
+    else:
+        shared = [table for table in tables() if table not in OF_REPOSITORIES]
+        parts += [f"{table}={changed(table)!r}" for table in shared]
+        parts += [f"repository {pk}={noted(pk)!r}" for pk in sorted(set(repositories))]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
-def kept[T](name: str, parts: list, compute: Callable[[], T]) -> T:
+def kept[T](name: str, parts: list, compute: Callable[[], T], repositories=None) -> T:
     """What compute returns, kept in the cache until the data changes.
 
     Args:
         name: What is computed, such as ``contributors``.
         parts: Everything else it depends on, as texts or numbers.
         compute: Computes it; called when it is not kept.
+        repositories: The ids of the repositories it is computed from: kept until the data
+            of these changes; None for all the data.
 
     Returns:
         What compute returned, now or before with the same stamp.
     """
-    found = stamp()
+    found = stamp(repositories=None if repositories is None else list(repositories))
     if found is None:
         return compute()
     key = "kept:" + hashlib.sha256("\n".join([found, name, *map(str, parts)]).encode()).hexdigest()

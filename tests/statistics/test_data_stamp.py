@@ -151,7 +151,10 @@ def test_the_cards_of_explore_are_computed_once_per_stamp(replied, client, monke
     assert calls == [["o/r"]]
     client.get("/explore/")
     assert calls == [["o/r"]], "Explore and the start page share the cards"
-    Repository.objects.filter(full_name="o/r").update(stars=7)
+    from community_insights.sync import store_repository
+    from tests.fakes import repo
+
+    store_repository(repo("o/r", 7))  # as a fetch stores it
     client.get("/explore/")
     assert calls == [["o/r"], ["o/r"]], "a change of the data computes them again"
 
@@ -225,3 +228,38 @@ def test_a_running_fetch_keeps_the_stamp_until_it_stores_data(replied):
     assert data_stamp.stamp() == first
     Item.objects.filter(repository=replied["repository"]).update(title="changed")
     assert data_stamp.stamp() != first
+
+
+def test_a_stamp_of_repositories_changes_with_their_notes_only():
+    """touch notes a repository: its stamps change, those of other repositories stay."""
+    first = data_stamp.stamp(repositories=[1, 2])
+    assert data_stamp.stamp(repositories=[2, 1, 1]) == first, "the order and twice do not count"
+    data_stamp.touch(3)
+    assert data_stamp.stamp(repositories=[1, 2]) == first
+    data_stamp.touch(2)
+    assert data_stamp.stamp(repositories=[1, 2]) != first
+    assert data_stamp.stamp(repositories=[1]) != data_stamp.stamp(repositories=[1, 2])
+
+
+def test_writes_of_data_of_repositories_leave_the_stamps_of_repositories():
+    """Only the notes count for the tables of the data of repositories; the stamp of all of
+    the data still changes with every write."""
+    repository = Repository.objects.create(full_name="o/r", owner_login="o")
+    of_one = data_stamp.stamp(repositories=[repository.pk])
+    of_all = data_stamp.stamp()
+    Person.objects.create(login="someone")
+    Repository.objects.filter(pk=repository.pk).update(stars=3)
+    assert data_stamp.stamp(repositories=[repository.pk]) == of_one
+    assert data_stamp.stamp() != of_all
+
+
+def test_a_lost_note_moves_the_stamp_on():
+    """A repository without a note (a cleared cache) gets one now, never an old stamp."""
+    first = data_stamp.stamp(repositories=[5])
+    cache.delete(data_stamp.NOTE.format(5))
+    assert data_stamp.stamp(repositories=[5]) != first
+
+
+def test_the_tables_of_repositories_are_tables_of_the_site():
+    """A renamed model would leave a table out of every stamp: they must exist."""
+    assert data_stamp.OF_REPOSITORIES <= set(data_stamp.tables())
