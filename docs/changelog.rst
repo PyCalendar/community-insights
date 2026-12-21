@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.12.2 (2026-12-21)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The charts, badges and pages that are kept until the data changes now stay kept: the fetch worker changed the stamp of the data every minute by looking for jobs left running, and a running fetch changed it with every request to GitHub, so nothing was kept for longer than a minute and the start page took 5 to 30 seconds.
+
+
 0.12.1 (2026-12-21)
 -------------------
 
