@@ -1,1 +1,0 @@
-The start page asks the cache about a quarter as often: a card reads when its data last changed in one request instead of one per table.

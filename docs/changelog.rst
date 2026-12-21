@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.13.2 (2026-12-21)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The start page asks the cache about a quarter as often: a card reads when its data last changed in one request instead of one per table.
+
+
 0.13.1 (2026-12-21)
 -------------------
 
