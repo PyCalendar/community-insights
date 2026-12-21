@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.12.1 (2026-12-21)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The start page and Explore keep the numbers of their cards until the data changes, instead of reading all items of each repository on every visit, which made the start page take up to 20 seconds.
+
+
 0.12.0 (2026-12-21)
 -------------------
 
