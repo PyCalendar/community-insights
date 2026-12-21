@@ -121,7 +121,7 @@ def numbers_of(user, repositories) -> dict:
         repositories=ids,
     )
     return {
-        "repositories": repositories.count(),
+        "repositories": len(ids),
         "counts": counts,
         "median": seconds,
         "data": pipeline.completeness(repositories),

@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.13.1 (2026-12-21)
+-------------------
+
+Bug fixes
+~~~~~~~~~
+
+- The progress bars on the start page, Explore, the dashboard and the pages of a scope count the items read again only when the data of their repositories changes, not on each visit.
+
+
 0.13.0 (2026-12-21)
 -------------------
 

@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from ..models import FetchJob, Item, Repository
 from ..sync import PAGE, PEOPLE_BATCH
+from ..sync.store import changed
 
 ASK_ABOVE = 5000  # points: one hour of one token
 SECONDS_PER_POINT = 2.0  # until measured
@@ -260,6 +261,7 @@ def estimates_of(
                 repository.prs_total, repository.issues_total = prs, issues
                 repository.totals_checked_at = timezone.now()
                 repository.save(update_fields=["prs_total", "issues_total", "totals_checked_at"])
+                changed(repository)
             if anonymous:
                 points = anonymous_points(repository, prs, issues)
             else:

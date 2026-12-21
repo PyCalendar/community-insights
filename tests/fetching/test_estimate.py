@@ -8,6 +8,7 @@ from django.utils import timezone
 from community_insights import pipeline
 from community_insights.models import Item
 from community_insights.sync import store_repository
+from community_insights.sync.store import changed
 from tests.factories import FetchJobFactory
 
 from ..fakes import FakeClient, item, repo, run
@@ -50,6 +51,7 @@ def test_completeness_without_and_with_data(user):  # noqa: F811
         created_at=timezone.now(),
         updated_at=timezone.now(),
     )
+    changed(repository)  # as the store notes its writes: the kept count is counted again
     data = pipeline.completeness([repository])
     assert (data["percent"], data["items"], data["total"]) == (25, 1, 4)
     assert pipeline.completeness([])["percent"] == 100

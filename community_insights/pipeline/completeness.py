@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from django.utils import timezone
 
+from .. import data_stamp
 from ..models import FetchJob, Repository
 from .estimate import cached_counts
 
@@ -102,7 +103,7 @@ def completeness(repositories) -> dict:
         The percent, the items read and on GitHub, the active jobs, the seconds left and the
         sources.
     """
-    found = sources(repositories)
+    found = kept_sources(repositories)
     have = sum(s.prs + s.issues for s in found)
     known = [s for s in found if s.total is not None]
     total = sum(s.total for s in found if s.total is not None)
@@ -125,6 +126,24 @@ def completeness(repositories) -> dict:
         "jobs": jobs,
         "seconds_left": seconds_left(jobs),
     }
+
+
+def kept_sources(repositories) -> list[Source]:
+    """The sources of the repositories, kept until the data of one of them changes.
+
+    Counting the items read is the slow part of a progress bar: a page with many of them,
+    such as the start page with a card for each repository, counts them only after a change.
+    The active jobs are not kept: they are read live.
+
+    Args:
+        repositories: The repositories.
+
+    Returns:
+        One source per repository, as ``sources`` returns them.
+    """
+    found = list(repositories)
+    ids = sorted(r.pk for r in found)
+    return data_stamp.kept("sources", [ids], lambda: sources(found), repositories=ids)
 
 
 def items_per_second(jobs) -> float:
