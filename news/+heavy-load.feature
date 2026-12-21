@@ -1,0 +1,1 @@
+Under heavy load, every visitor who is not signed in solves the puzzle first, and the puzzle says that the site is under heavy load (``django-slow-bot-visitors`` 0.5, ``LOAD_SLOW_PER_MINUTE``, ``LOAD_SLOW_SECONDS``, ``LOAD_HOLD_SECONDS``). Who solved it goes on as usual; badges, charts and downloads are never held up.

@@ -62,9 +62,12 @@ The application reads its settings from environment variables. With Docker, put 
    * - ``GITHUB_MAX_CONCURRENT``
      - ``20``
      - How many requests to GitHub the server sends at the same time, for all tokens together.
+   * - ``AUTO_FETCH_STALE_HOURS``
+     - ``24``
+     - When a visitor who is not signed in opens the :doc:`page of replies <replies>`, or a badge of replies or suggestions is loaded, the repositories read longer ago than this are queued for one fetch of what changed; ``0`` never. The requests that come at the same time wait for the same short check of the database, which queues at most one fetch; then all show what is stored. No page waits for GitHub, and there is no fetch on a schedule.
    * - ``AUTO_FETCH_AFTER_MINUTES``
      - ``15``
-     - When a signed-in person opens the :doc:`page of replies <replies>`, the repositories read longer ago than this are queued for a fetch of what changed. The page shows what is stored at once and its progress bar follows the fetch; no page waits for GitHub. Visitors who are not signed in and badges queue nothing. The fetch uses the tokens of the owner of the project or the points others share, and is not queued when these have no points left. Repositories never read need the page *Fetch*.
+     - When a signed-in person opens the :doc:`page of replies <replies>`, the repositories read longer ago than this are queued for a fetch of what changed. The page shows what is stored at once and its progress bar follows the fetch; no page waits for GitHub. Visitors who are not signed in and badges wait for ``AUTO_FETCH_STALE_HOURS``. The fetch uses the tokens of the owner of the project or the points others share, and is not queued when these have no points left. Repositories never read need the page *Fetch*.
    * - ``FETCH_WORKER``
      - ``internal`` (development), ``external-http-container`` (the image)
      - Where the fetch worker runs, see :ref:`worker-modes`: ``internal`` (a thread of the web process), ``external-http-container`` (a process of its own in the web container), ``external-separate-container`` (only the ``worker`` service of the compose file; the web container runs none), ``inline`` (in the request, for tests). Another value stops the start with an error.
@@ -80,6 +83,15 @@ The application reads its settings from environment variables. With Docker, put 
    * - ``REDIS_URL``
      - none; ``redis://redis:6379/0`` in ``docker-compose.yml``
      - Redis for the counts of the limits of visitors, shared by all processes, and for ``django-waf``. Without it, the limits count in the memory of the web process and ``django-waf`` is off. The compose file starts Redis in memory only (64 MB), on a network of its own without the internet. **About** shows whether the protection runs with Redis and whether Redis answers; the live check of the CI requires it (``LIVE_BOTS=redis``).
+   * - ``LOAD_SLOW_PER_MINUTE``
+     - ``10``
+     - Heavy load: when a minute has so many answers that took ``LOAD_SLOW_SECONDS`` or longer, every visitor who is not signed in solves the puzzle of ``django-waf`` first, for ``LOAD_HOLD_SECONDS``, whoever they are; the puzzle says that the site is under heavy load. Who solved it goes on with its cookie, as long as the limits let them. Badges, charts, downloads and signing in are never held up, and people who are signed in pass. ``0`` turns it off; it needs ``REDIS_URL``. Against crawlers that use a new address for every request, which no limit per address stops.
+   * - ``LOAD_SLOW_SECONDS``
+     - ``5``
+     - How many seconds an answer takes to count as slow for ``LOAD_SLOW_PER_MINUTE``.
+   * - ``LOAD_HOLD_SECONDS``
+     - ``600``
+     - How many seconds the heavy load lasts after a minute with too many slow answers.
    * - ``DJANGO_WAF_ENABLED``
      - ``true`` (with ``REDIS_URL``)
      - ``django-waf``: rules that block or challenge addresses, networks and agents, scores of suspicious requests, and the detection of crawlers in its log. It sends visitors it doubts to a puzzle in JavaScript (``/waf/challenge/``) before pages, never before badges, charts, downloads and JSON. People who are signed in pass. ``false`` turns it off; the limits stay.

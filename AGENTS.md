@@ -53,8 +53,10 @@ see also [Contribute](https://community-insights.readthedocs.io/en/latest/contri
 - Never a web request in a request of the site: a page, a badge, a form or any other
   answer only reads and writes the database. Every request to GitHub (or any other
   web service) runs in the fetch worker, in the background; the page queues a job and
-  shows its progress bar, and never waits for it. A visitor who is not signed in
-  queues no fetch by opening a page.
+  shows its progress bar, and never waits for it. A visitor who is not signed in, or
+  a badge, queues a fetch only for data older than `AUTO_FETCH_STALE_HOURS`, one fetch
+  for the requests that come at the same time; signed-in people are a different matter.
+  No refresh on a schedule: it does not work on scale.
 - Small classes with one responsibility, low coupling: see `docs/how-to/develop.rst`.
 - JavaScript never lives in templates: no `<script>` with code, no `onclick=` or
   other event attributes, no `javascript:` links. It is in `static/js/`, loaded

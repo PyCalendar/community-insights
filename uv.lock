@@ -411,37 +411,38 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiolimiter", specifier = ">=1.2" },
-    { name = "anybadge", specifier = ">=1.16.0" },
-    { name = "babel", specifier = ">=2.18" },
-    { name = "django", specifier = ">=5.2,<6" },
-    { name = "django-allauth", extras = ["socialaccount"], specifier = ">=65" },
-    { name = "django-bootstrap5", specifier = ">=26.4" },
-    { name = "django-cachalot", specifier = ">=2.9.1" },
-    { name = "django-environ", specifier = ">=0.14.0" },
-    { name = "django-fernet-encrypted-fields", specifier = ">=0.4.0" },
-    { name = "django-filter", specifier = ">=26.2" },
-    { name = "django-health-check", specifier = ">=4.8.0" },
-    { name = "django-htmx", specifier = ">=1.29.0" },
-    { name = "django-ordered-model", specifier = ">=3.7.4" },
-    { name = "django-slow-bot-visitors", specifier = "==0.4.1" },
-    { name = "django-tables2", specifier = ">=3.0.1" },
-    { name = "django-tz-detect", specifier = ">=0.5.0" },
-    { name = "geonamescache", specifier = ">=2.0" },
-    { name = "gql", specifier = ">=4.4.0" },
-    { name = "gunicorn", specifier = ">=23" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "lifelines", specifier = ">=0.30.3" },
-    { name = "matplotlib", specifier = ">=3.9" },
-    { name = "odfpy", specifier = ">=1.4.1" },
-    { name = "pandas", specifier = ">=2.3.3" },
-    { name = "pillow", specifier = ">=11" },
-    { name = "pip-licenses", specifier = ">=5.5.5" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
-    { name = "pyarrow", specifier = ">=26.0.0" },
+    { name = "aiolimiter", specifier = "==1.3.0" },
+    { name = "anybadge", specifier = "==1.16.0" },
+    { name = "babel", specifier = "==2.18.0" },
+    { name = "django", specifier = "==5.2.20" },
+    { name = "django-allauth", extras = ["socialaccount"], specifier = "==65.21.0" },
+    { name = "django-bootstrap5", specifier = "==26.4" },
+    { name = "django-cachalot", specifier = "==2.9.1" },
+    { name = "django-environ", specifier = "==0.14.0" },
+    { name = "django-fernet-encrypted-fields", specifier = "==0.4.0" },
+    { name = "django-filter", specifier = "==26.2" },
+    { name = "django-health-check", marker = "python_full_version < '3.14'", specifier = "==4.8.0" },
+    { name = "django-health-check", marker = "python_full_version >= '3.14'", specifier = "==4.10.0" },
+    { name = "django-htmx", specifier = "==1.29.0" },
+    { name = "django-ordered-model", specifier = "==3.7.4" },
+    { name = "django-slow-bot-visitors", specifier = "==0.5.1" },
+    { name = "django-tables2", specifier = "==3.0.1" },
+    { name = "django-tz-detect", specifier = "==0.5.0" },
+    { name = "geonamescache", specifier = "==3.0.2" },
+    { name = "gql", specifier = "==4.4.0" },
+    { name = "gunicorn", specifier = "==26.2.0" },
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "lifelines", specifier = "==0.30.3" },
+    { name = "matplotlib", specifier = "==3.11.2" },
+    { name = "odfpy", specifier = "==1.4.1" },
+    { name = "pandas", specifier = "==2.3.3" },
+    { name = "pillow", specifier = "==13.0.0" },
+    { name = "pip-licenses", specifier = "==5.5.5" },
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
+    { name = "pyarrow", specifier = "==26.0.0" },
     { name = "pydata-sphinx-theme", marker = "extra == 'docs'", specifier = "==0.23.0" },
-    { name = "requests", specifier = ">=2.32" },
-    { name = "scipy", specifier = ">=1.18.1" },
+    { name = "requests", specifier = "==2.34.2" },
+    { name = "scipy", specifier = "==1.18.1" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = "==9.1.0" },
     { name = "sphinx-autobuild", marker = "extra == 'docs'", specifier = "==2025.8.25" },
     { name = "sphinx-copybutton", marker = "extra == 'docs'", specifier = "==0.5.2" },
@@ -450,27 +451,27 @@ requires-dist = [
     { name = "sphinx-last-updated-by-git", marker = "extra == 'docs'", specifier = "==0.3.8" },
     { name = "sphinx-notfound-page", marker = "extra == 'docs'", specifier = "==1.1.0" },
     { name = "sphinxcontrib-mermaid", marker = "extra == 'docs'", specifier = "==2.1.1" },
-    { name = "statsmodels", specifier = ">=0.15.0" },
+    { name = "statsmodels", specifier = "==0.15.0" },
     { name = "towncrier", marker = "extra == 'docs'", specifier = "==26.9.0" },
-    { name = "whitenoise", specifier = ">=6.9" },
+    { name = "whitenoise", specifier = "==6.12.0" },
 ]
 provides-extras = ["docs"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "django-debug-toolbar", specifier = ">=8.0.0" },
-    { name = "django-slow-bot-visitors", extras = ["test"], specifier = "==0.4.1" },
-    { name = "django-types", specifier = ">=0.24.0" },
-    { name = "factory-boy", specifier = ">=3.3.3" },
-    { name = "polib", specifier = ">=1.2.0" },
-    { name = "pre-commit" },
-    { name = "pyright", specifier = ">=1.1.414" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-django" },
-    { name = "pytest-playwright", specifier = ">=0.10.0" },
-    { name = "pytest-xdist", specifier = ">=3.9.0" },
-    { name = "respx", specifier = ">=0.23.1" },
+    { name = "django-debug-toolbar", specifier = "==8.0.0" },
+    { name = "django-slow-bot-visitors", extras = ["test"], specifier = "==0.5.1" },
+    { name = "django-types", specifier = "==0.24.0" },
+    { name = "factory-boy", specifier = "==3.3.3" },
+    { name = "polib", specifier = "==1.2.0" },
+    { name = "pre-commit", specifier = "==4.7.0" },
+    { name = "pyright", specifier = "==1.1.414" },
+    { name = "pytest", specifier = "==9.1.1" },
+    { name = "pytest-cov", specifier = "==7.1.0" },
+    { name = "pytest-django", specifier = "==4.14.0" },
+    { name = "pytest-playwright", specifier = "==0.10.0" },
+    { name = "pytest-xdist", specifier = "==3.9.0" },
+    { name = "respx", specifier = "==0.23.1" },
     { name = "ruff", specifier = "==0.16.10" },
 ]
 
@@ -903,15 +904,15 @@ wheels = [
 
 [[package]]
 name = "django-slow-bot-visitors"
-version = "0.4.1"
+version = "0.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "django-waf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0c/1a/d1f8b6d8f98b07623a9b2109e510b90ffa8852d80d6c943d36eed0256151/django_slow_bot_visitors-0.4.1.tar.gz", hash = "sha256:075dedb404f0da756d786755a8207ec2e56fab0fa0f78daf386eb13472e82b82", size = 321343, upload-time = "2026-12-14T11:41:26.38Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/40/6d/696b14329993b69b2945f6fb3b1dc84256c8c1a385f745a9f0a881343193/django_slow_bot_visitors-0.5.1.tar.gz", hash = "sha256:cbbfa25e9321be135bc9d7ec5ae2d0349c740aaae644ca948d54aff12cd2d4f1", size = 324766, upload-time = "2026-12-20T23:55:57.003Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/9d/55519768f89e948ef84dce4f3e93933644e30b1919724342f5bd7cbeaa9f/django_slow_bot_visitors-0.4.1-py3-none-any.whl", hash = "sha256:61a5768ceef078f8a8f032fa34f8fc84c41f261e101d0af0954bc431781b8f94", size = 367583, upload-time = "2026-12-14T11:41:25.064Z" },
+    { url = "https://files.pythonhosted.org/packages/80/2e/a9a5ee822f27a5a8fa53fb6d852954628a99986b50c9987e3df24f90a431/django_slow_bot_visitors-0.5.1-py3-none-any.whl", hash = "sha256:e63d8fe8ec4058d8506bf7dc7db62d977de9ffe9fb64c193791a4ccf9bef2b42", size = 371839, upload-time = "2026-12-20T23:55:55.982Z" },
 ]
 
 [package.optional-dependencies]

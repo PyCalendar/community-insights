@@ -28,7 +28,7 @@ The statistics are computed on each request, so programs that read the whole sit
 
 A visitor over a limit gets *Too many pages from this address* or *Too many downloads from this address* (429), with the address that was counted and a link to sign in. The administrators of a site can change the limits, see :doc:`/reference/configuration`.
 
-With Redis, ``django-waf`` watches the requests, too. It blocks addresses that attack the site and finds crawlers that spread over many addresses. A visitor it doubts solves a small puzzle in JavaScript first (*A moment, please*), which a browser does by itself in a second; badges, charts and downloads never ask for it. People who are signed in pass. A blocked address gets *Requests from this address are blocked* (403), too many requests in a short time *Too many requests in a short time* (429).
+With Redis, ``django-waf`` watches the requests, too. It blocks addresses that attack the site and finds crawlers that spread over many addresses. A visitor it doubts solves a small puzzle in JavaScript first (*A moment, please*), which a browser does by itself in a second; badges, charts and downloads never ask for it. People who are signed in pass. A blocked address gets *Requests from this address are blocked* (403), too many requests in a short time *Too many requests in a short time* (429). When the site is under heavy load, everybody who is not signed in solves the puzzle first, and it says so; after that, you go on as usual.
 
 Add projects
 ============

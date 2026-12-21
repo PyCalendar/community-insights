@@ -1,4 +1,5 @@
-"""A signed-in person on the page of replies queues a fetch of what changed; nothing waits."""
+"""Pages and badges queue a fetch of what changed, never waiting: signed in after 15 minutes,
+visitors and badges after a day, one check for the requests that come together."""
 
 from datetime import timedelta
 
@@ -25,6 +26,17 @@ def outdated(replied, monkeypatch):
     Repository.objects.update(fetched_at=timezone.now() - timedelta(hours=1))
     monkeypatch.setattr("community_insights.github.Client", lambda token, *a, **k: replies_client())
     return replied
+
+
+@pytest.fixture
+def stale(outdated):
+    """o/r was read two days ago: longer than AUTO_FETCH_STALE_HOURS.
+
+    Returns:
+        The data of ``replied``.
+    """
+    Repository.objects.update(fetched_at=timezone.now() - timedelta(days=2))
+    return outdated
 
 
 def repositories():
@@ -54,13 +66,78 @@ def test_signed_in_people_use_the_shared_tokens_of_public_pages(outdated):
     assert FetchJob.objects.get().user is None
 
 
-def test_visitors_queue_nothing(outdated):
-    """Not signed in: opening a page never queues a fetch, whatever tokens there are."""
+def test_visitors_queue_nothing_for_what_was_read_in_the_last_day(outdated):
+    """Not signed in, read an hour ago: no fetch, whatever tokens there are."""
     AccessTokenFactory(user=outdated["user"])
     AccessTokenFactory(shared_percent=10)
     assert not pipeline.refresh(repositories(), None, VISITOR, reason="test")
     assert not pipeline.refresh(repositories(), outdated["user"], VISITOR, reason="test")
     assert not FetchJob.objects.exists()
+
+
+def test_visitors_queue_one_fetch_for_what_is_older_than_a_day(stale, settings):
+    """Read two days ago: the first visit queues a fetch, the next ones do not."""
+    AccessTokenFactory(shared_percent=10)
+    settings.FETCH_WORKER = "external-separate-container"
+    assert pipeline.refresh(repositories(), None, VISITOR, reason="test")
+    assert not pipeline.refresh(repositories(), None, VISITOR, reason="test"), "it waits already"
+    assert FetchJob.objects.get().status == FetchJob.QUEUED
+
+
+def test_the_time_of_visitors_is_configurable(stale, settings):
+    """AUTO_FETCH_STALE_HOURS: more than two days, or 0 for never."""
+    AccessTokenFactory(shared_percent=10)
+    settings.AUTO_FETCH_STALE_HOURS = 72
+    assert not pipeline.refresh(repositories(), None, VISITOR, reason="test")
+    settings.AUTO_FETCH_STALE_HOURS = 0
+    assert not pipeline.refresh(repositories(), None, VISITOR, reason="test")
+    assert not FetchJob.objects.exists()
+
+
+def test_requests_at_the_same_time_wait_for_one_check():
+    """While a check runs, another request waits for it and gets its result."""
+    from django.core.cache import caches
+
+    from community_insights.pipeline.single_flight import SingleFlight
+
+    cache = caches["bots"]
+    cache.set("single-flight:k", 1)  # another request checks now
+    waited = []
+
+    def done(seconds):
+        """The other request finishes its check: it queued a fetch."""
+        waited.append(seconds)
+        cache.delete("single-flight:k")
+        cache.set("single-flight:k:done", True)
+
+    flight = SingleFlight(sleep=done)
+    assert flight.run("k", lambda: pytest.fail("the check runs once"))
+    assert waited, "it waited"
+
+
+def test_the_first_request_checks_and_frees_the_lock():
+    """The check runs, its result is kept for those waiting, the lock is free again."""
+    from django.core.cache import caches
+
+    from community_insights.pipeline.single_flight import SingleFlight
+
+    ran = []
+    assert not SingleFlight().run("k", lambda: ran.append(1) or False)
+    assert SingleFlight().run("k", lambda: ran.append(2) or True)
+    assert ran == [1, 2]
+    assert caches["bots"].get("single-flight:k") is None
+
+
+def test_a_check_that_never_ends_does_not_hold_up_the_others():
+    """After LONGEST seconds of waiting, a request goes on with what is stored."""
+    from django.core.cache import caches
+
+    from community_insights.pipeline import single_flight
+
+    caches["bots"].set("single-flight:k", 1)
+    times = iter([0.0, 1.0, single_flight.LONGEST + 1])
+    flight = single_flight.SingleFlight(sleep=lambda s: None, clock=lambda: next(times))
+    assert not flight.run("k", lambda: pytest.fail("not this one"))
 
 
 def test_without_tokens_nothing_is_fetched(outdated):
@@ -118,8 +195,8 @@ def test_the_page_of_replies_queues_a_fetch_for_signed_in_people(outdated, signe
     assert "read just now" not in page
 
 
-def test_visitors_of_the_page_of_replies_queue_nothing(outdated, client):
-    """A visitor sees what is stored; even tokens allowed for public pages are not used."""
+def test_visitors_of_the_page_of_replies_queue_nothing_within_a_day(outdated, client):
+    """A visitor sees what is stored, read an hour ago."""
     from community_insights.models import TokenGrant
 
     token = AccessTokenFactory(user=outdated["user"], shared_percent=10)
@@ -129,8 +206,21 @@ def test_visitors_of_the_page_of_replies_queue_nothing(outdated, client):
     assert not FetchJob.objects.exists()
 
 
-def test_badges_queue_nothing_and_are_kept_an_hour(outdated, client):
-    """Badges show what the last fetch read: no fetch, with any tokens."""
+def test_visitors_of_the_page_of_replies_queue_a_fetch_after_a_day(stale, client, settings):
+    """Read two days ago: the visit queues one fetch with the tokens for public pages."""
+    from community_insights.models import TokenGrant
+
+    token = AccessTokenFactory(user=stale["user"], shared_percent=0)
+    TokenGrant.objects.create(token=token, kind=TokenGrant.PAGES, scope="o~r", percent=10)
+    settings.FETCH_WORKER = "external-separate-container"
+    client.get("/s/o~r/replies/")
+    client.get("/s/o~r/replies/cid/")
+    job = FetchJob.objects.get()
+    assert (job.use_kind, job.use_scope, job.status) == ("pages", "o~r", FetchJob.QUEUED)
+
+
+def test_badges_queue_nothing_within_a_day_and_are_kept_an_hour(outdated, client):
+    """Badges show what the last fetch read, an hour ago: no fetch."""
     from community_insights.models import TokenGrant
 
     token = AccessTokenFactory(user=outdated["user"], shared_percent=10)
@@ -146,6 +236,32 @@ def test_badges_queue_nothing_and_are_kept_an_hour(outdated, client):
     page = client.get("/s/o~r/badges/cid/").content.decode()
     assert "keep each badge for one hour" in page
     assert "It shows what the last fetch read." in page
+
+
+def test_the_badge_of_a_project_fetches_after_a_day_with_the_tokens_of_its_owner(stale, client):
+    """The secret badge fetches with the tokens of whoever made the project."""
+    AccessTokenFactory(user=stale["user"])
+    token = stale["project"].badge_token
+    assert client.get(f"/badge/{token}/replies/cid.svg").status_code == 200
+    assert FetchJob.objects.get().user == stale["user"]
+
+
+def test_a_public_badge_fetches_after_a_day_with_the_tokens_allowed_for_it(stale, client):
+    """A token allowed for the badges of the owner o: the badge of o~r fetches with it."""
+    from community_insights.models import TokenGrant
+
+    token = AccessTokenFactory(user=stale["user"], shared_percent=0)
+    TokenGrant.objects.create(token=token, kind=TokenGrant.BADGES, scope="o", percent=10)
+    assert client.get("/badge/s/o~r/replies/cid.svg").status_code == 200
+    job = FetchJob.objects.get()
+    assert (job.user, job.use_kind, job.use_scope, job.use_login) == (None, "badges", "o~r", "cid")
+
+
+def test_a_suggestion_badge_fetches_after_a_day(stale, client):
+    """The badge of suggestions checks as the badge of replies does."""
+    AccessTokenFactory(shared_percent=10)
+    assert client.get("/badge/s/o~r/suggestions/cid.svg").status_code == 200
+    assert FetchJob.objects.get().user is None
 
 
 def test_public_pages_read_with_the_tokens_allowed_for_them(outdated, signed_in):

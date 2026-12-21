@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.contrib.auth.models import AnonymousUser
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -420,6 +421,15 @@ def reply_badge_of(
     Returns:
         The badge: green, yellow or red; grey without feedback.
     """
+    # a badge is an image for everybody: a fetch only when not read for a day
+    pipeline.refresh(
+        repositories,
+        user,
+        AnonymousUser(),
+        reason=f"Badge of {login}",
+        reason_url=reason_url,
+        use=use,
+    )
     found = stats.replies(
         repositories, Classifier(user), login=login, drafts=drafts, commits=commits
     )

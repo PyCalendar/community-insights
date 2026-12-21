@@ -273,8 +273,16 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {"django_waf": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
 }
+# heavy load: so many answers of LOAD_SLOW_SECONDS or longer in a minute, and every visitor who
+# is not signed in solves the puzzle first, for LOAD_HOLD_SECONDS (0: never)
+LOAD_SLOW_SECONDS = env.float("LOAD_SLOW_SECONDS", default=5)
+LOAD_SLOW_PER_MINUTE = env.int("LOAD_SLOW_PER_MINUTE", default=10)
+LOAD_HOLD_SECONDS = env.int("LOAD_HOLD_SECONDS", default=600)
 SLOW_BOT_VISITORS = {
     "CACHE": "bots",
+    "LOAD_SLOW_SECONDS": LOAD_SLOW_SECONDS,
+    "LOAD_SLOW_PER_MINUTE": LOAD_SLOW_PER_MINUTE if REDIS_URL else 0,  # the puzzle needs Redis
+    "LOAD_HOLD_SECONDS": LOAD_HOLD_SECONDS,
     # no rule counts these: files, badges and charts, which pages and READMEs embed, the polls of
     # progress, and signing in, so that a visitor over a limit can sign in
     "EXEMPT_PATHS": [
@@ -346,7 +354,9 @@ USER_MAX_ITEMS = env.int("USER_MAX_ITEMS", default=100_000)
 FETCH_CONCURRENCY = env.int("FETCH_CONCURRENCY", default=4)  # jobs at the same time
 GITHUB_MAX_CONCURRENT = env.int("GITHUB_MAX_CONCURRENT", default=20)  # requests
 # the replies page queues a fetch for a signed-in person, never waiting for it, of the
-# repositories not fetched for so many minutes
+# repositories not fetched for so many minutes; for visitors and badges after so many hours
+# (0: never), one fetch for the requests that come at the same time
+AUTO_FETCH_STALE_HOURS = env.float("AUTO_FETCH_STALE_HOURS", default=24)
 AUTO_FETCH_AFTER_MINUTES = env.float("AUTO_FETCH_AFTER_MINUTES", default=15)
 
 # OpenStreetMap's search finds the places of locations that GeoNames does not know; the fetch

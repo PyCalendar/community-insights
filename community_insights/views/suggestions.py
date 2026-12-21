@@ -1,11 +1,12 @@
 """The pages and badges of code suggestions: were they applied to the pull requests?"""
 
+from django.contrib.auth.models import AnonymousUser
 from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
-from .. import stats
+from .. import pipeline, stats
 from ..badge_spec import BadgeSpec
 from ..models import Item, Project, TokenGrant
 from ..reply_badges import COLORS, NO_FEEDBACK
@@ -262,6 +263,15 @@ def suggestion_badge_of(
     """
     if extension not in ("svg", "png", "json"):
         raise Http404("No such format")
+    # a badge is an image for everybody: a fetch only when not read for a day
+    pipeline.refresh(
+        repositories,
+        user,
+        AnonymousUser(),
+        reason=f"Suggestion badge {label}",
+        reason_url=reason_url,
+        use=use,
+    )
     summary: SuggestionSummary = summary_of()
     color = NO_FEEDBACK if summary.status == GREY else COLORS[summary.status]
     data = {

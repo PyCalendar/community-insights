@@ -330,3 +330,53 @@ def test_about_when_redis_does_not_answer(client, settings, monkeypatch):
     monkeypatch.setattr(django_redis, "get_redis_connection", gone)
     page = client.get("/about/").content.decode()
     assert 'data-bot-protection="redis-unreachable"' in page
+
+
+# heavy load
+
+
+@pytest.fixture
+def heavy(waf, settings):
+    """The site is under heavy load: the slow answers of this minute are enough."""
+    from django_slow_bot_visitors.load import Load
+
+    settings.SLOW_BOT_VISITORS = {**settings.SLOW_BOT_VISITORS, "LOAD_SLOW_PER_MINUTE": 2}
+    Load().record(30)
+    Load().record(30)
+    return Load()
+
+
+def test_heavy_load_is_on_with_redis_only():
+    """The setting: 10 slow answers in a minute with Redis; without Redis, never."""
+    from django.conf import settings
+
+    expected = settings.LOAD_SLOW_PER_MINUTE if settings.REDIS_URL else 0
+    assert settings.SLOW_BOT_VISITORS["LOAD_SLOW_PER_MINUTE"] == expected
+    assert settings.LOAD_SLOW_PER_MINUTE == 10 and settings.LOAD_HOLD_SECONDS == 600
+
+
+def test_under_heavy_load_every_visitor_solves_the_puzzle(client, heavy):
+    """Whoever they are: the puzzle says that the site is under heavy load."""
+    page = visit(client, "/explore/?q=ical")
+    assert page.status_code == 302
+    assert page["Location"] == "/waf/challenge/?next=/explore/?q=ical"
+    challenge = visit(client, page["Location"]).content.decode()
+    assert "under heavy load" in challenge
+
+
+def test_under_heavy_load_badges_charts_and_downloads_answer(client, heavy):
+    """Programs and READMEs are not sent to the puzzle; the limits count them."""
+    for path in (
+        "/badge/s/nobody~nothing.svg",
+        "/s/nobody~nothing/chart/trend-pr.svg",
+        "/s/nobody~nothing/data/nothing.csv",
+        "/health/",
+        "/robots.txt",
+        "/accounts/login/",
+    ):
+        assert visit(client, path).status_code != 302, path
+
+
+def test_under_heavy_load_signed_in_people_pass(signed_in, heavy):
+    """Signed in, the pages answer as usual."""
+    assert visit(signed_in, "/about/").status_code == 200
