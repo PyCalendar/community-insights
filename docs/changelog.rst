@@ -8,6 +8,15 @@ Changes are collected as small files in `news/ <https://github.com/PyCalendar/co
 
 .. towncrier release notes start
 
+0.12.3 (2026-12-21)
+-------------------
+
+Maintenance
+~~~~~~~~~~~
+
+- The check of the live site after a deploy solves the puzzle against bots when the site is under heavy load, as a browser does; the first statistics after a deploy are slow enough to start it.
+
+
 0.12.2 (2026-12-21)
 -------------------
 
