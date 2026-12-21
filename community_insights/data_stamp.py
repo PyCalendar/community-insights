@@ -19,10 +19,16 @@ from . import version
 
 HOUR = 3600
 KEEP = 24 * 3600  # seconds a result stays in the cache; a new stamp leaves it unused
+# tables that a fetch writes for its own bookkeeping, with every request to GitHub: the
+# progress and sign of life of its job, the points left of its token. Nothing that is kept
+# reads them, so they are not in the stamp; otherwise a running fetch throws away everything.
+BOOKKEEPING = {"community_fetchjob", "community_accesstoken"}
 
 
 def tables() -> list[str]:
     """The tables of the data the site shows: those of its models and their many-to-many.
+
+    The tables of the bookkeeping of fetches (``BOOKKEEPING``) are left out.
 
     Returns:
         The names of the tables, sorted.
@@ -31,7 +37,8 @@ def tables() -> list[str]:
 
     app = Item._meta.app_config
     assert app is not None
-    return sorted({model._meta.db_table for model in app.get_models(include_auto_created=True)})
+    found = {model._meta.db_table for model in app.get_models(include_auto_created=True)}
+    return sorted(found - BOOKKEEPING)
 
 
 def changed(table: str) -> float:

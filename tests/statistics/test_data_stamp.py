@@ -24,6 +24,8 @@ def test_the_tables_of_the_data():
     for table in ("community_item", "community_event", "community_project_repositories"):
         assert table in tables
     assert "django_session" not in tables, "signing in does not change the data"
+    assert "community_fetchjob" not in tables, "the progress of a fetch is no data shown"
+    assert "community_accesstoken" not in tables, "the points left of a token are no data shown"
 
 
 def test_the_stamp_stays_while_nothing_changes():
@@ -172,3 +174,54 @@ def test_signed_in_people_keep_cards_of_their_own(replied, client, monkeypatch):
     client.get("/explore/")
     client.get("/explore/")
     assert calls == [False, True]
+
+
+def test_an_idle_worker_keeps_the_stamp():
+    """The worker looks for left jobs every minute: with none, it writes nothing.
+
+    An UPDATE that changes no row still writes the table for cachalot; before 0.12.2 the
+    stamp changed every minute, and nothing that was kept lived longer than that.
+    """
+    from community_insights import pipeline
+    from community_insights.pipeline import worker
+
+    first = data_stamp.stamp()
+    assert pipeline.requeue_stale() == 0
+    assert worker.work(once=True) == 0
+    assert data_stamp.stamp() == first
+
+
+def test_a_left_job_is_queued_again_and_keeps_the_stamp(replied):
+    """A job left running goes back to the queue; the jobs are not in the stamp."""
+    from datetime import timedelta
+
+    from community_insights import pipeline
+    from community_insights.models import FetchJob
+
+    job = FetchJob.objects.create(
+        repository=replied["repository"],
+        status=FetchJob.RUNNING,
+        started=timezone.now() - timedelta(hours=1),
+    )
+    first = data_stamp.stamp()
+    assert pipeline.requeue_stale() == 1
+    job.refresh_from_db()
+    assert job.status == FetchJob.QUEUED
+    assert data_stamp.stamp() == first, "the jobs are bookkeeping, not data"
+
+
+def test_a_running_fetch_keeps_the_stamp_until_it_stores_data(replied):
+    """The sign of life of a job and the points of a token change with every request to GitHub.
+
+    The kept charts and pages stay; the data a fetch stores changes the stamp.
+    """
+    from community_insights.models import FetchJob, Item
+
+    job = FetchJob.objects.create(repository=replied["repository"], status=FetchJob.RUNNING)
+    first = data_stamp.stamp()
+    job.beat = timezone.now()
+    job.points_used = 3
+    job.save()
+    assert data_stamp.stamp() == first
+    Item.objects.filter(repository=replied["repository"]).update(title="changed")
+    assert data_stamp.stamp() != first

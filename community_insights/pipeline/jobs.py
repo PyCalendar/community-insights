@@ -195,4 +195,9 @@ def requeue_stale(after: timedelta = STALE) -> int:
     """
     limit = timezone.now() - after
     silent = Q(beat__lt=limit) | Q(beat__isnull=True, started__lt=limit)
-    return FetchJob.objects.filter(silent, status=FetchJob.RUNNING).update(status=FetchJob.QUEUED)
+    left = FetchJob.objects.filter(silent, status=FetchJob.RUNNING)
+    # an UPDATE writes the table even when it changes no row: it would change the stamp of the
+    # data every minute and throw away the kept charts, badges and pages (data_stamp)
+    if not left.exists():
+        return 0
+    return left.update(status=FetchJob.QUEUED)

@@ -29,6 +29,8 @@ The library ``django-cachalot`` notes for each table when it was last written, i
 
 - It stays the same while nobody writes: reading a page does not change it. This is why ``last_used_at`` is written at most once an hour; otherwise every page would change the stamp.
 - A fetch, a new class of people or a changed project writes a table, so it changes the stamp.
+- A fetch writes its job (its progress and sign of life) and the points left of its token with every request to GitHub. These tables of bookkeeping are not in the stamp, because nothing that is kept shows them; the data that the fetch stores changes the stamp.
+- The fetch worker looks every minute for jobs left running by a stopped process. It writes only when it finds one: an ``UPDATE`` that changes no row still counts as a write for cachalot.
 - The hour is in it, because a pull request that waits for a response waits longer each hour without any change of the data.
 - A note the cache lost is made again with the current time, so a stamp never goes back to older data.
 
