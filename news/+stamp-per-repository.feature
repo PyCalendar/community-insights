@@ -1,1 +1,0 @@
-Each repository has its own stamp of the data: a fetch of one repository no longer throws away the charts, badges and pages kept of all others. The writes of a fetch are short (a median of 1.5 ms, at most 0.7 seconds, measured with 500 items) and pages that only read never wait for them.
