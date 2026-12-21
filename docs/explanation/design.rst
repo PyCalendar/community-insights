@@ -32,7 +32,7 @@ The library ``django-cachalot`` notes for each table when it was last written, i
 - The hour is in it, because a pull request that waits for a response waits longer each hour without any change of the data.
 - A note the cache lost is made again with the current time, so a stamp never goes back to older data.
 
-The charts, their data for Chart.js and the badges are kept under the stamp, the address with its parameters, the user, the language and the time zone. Their answer has an ``ETag``: a browser that has the image asks with ``If-None-Match`` and gets ``304 Not Modified`` without the image. The contributors, which several pages and charts read, are kept the same way. Without cachalot (``CACHALOT_ENABLED=false``) nothing notes the changes, so nothing is kept.
+The charts, their data for Chart.js and the badges are kept under the stamp, the address with its parameters, the user, the language and the time zone. Their answer has an ``ETag``: a browser that has the image asks with ``If-None-Match`` and gets ``304 Not Modified`` without the image. The contributors, which several pages and charts read, the pull requests of the page of replies, and the counts and median first response of the cards on the start page, Explore and the dashboard are kept the same way; how complete the data of a card is, with its running fetches, is read on each visit. Without cachalot (``CACHALOT_ENABLED=false``) nothing notes the changes, so nothing is kept.
 
 .. _access-ways:
 

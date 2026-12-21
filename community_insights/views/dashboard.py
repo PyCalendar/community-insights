@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
-from .. import pipeline, stats
+from .. import data_stamp, pipeline, stats
 from ..classify import Classifier, ensure_default_classes
 from ..feedback import show_error
 from ..models import (
@@ -113,14 +113,37 @@ def numbers_of(user, repositories) -> dict:
         How many repositories, the counts, the median first response and how
         complete the data is.
     """
-    entries = stats.response_entries(repositories, Classifier(user))
-    seconds, _ = stats.class_percentile(entries[Item.PR] + entries[Item.ISSUE], None, 50)
+    counts, seconds = data_stamp.kept(
+        "card_numbers",
+        [
+            sorted(repositories.values_list("pk", flat=True)),
+            user.pk if user.is_authenticated else "",
+        ],
+        lambda: card_numbers(user, repositories),
+    )
     return {
         "repositories": repositories.count(),
-        "counts": stats.counts(repositories),
+        "counts": counts,
         "median": seconds,
         "data": pipeline.completeness(repositories),
     }
+
+
+def card_numbers(user, repositories) -> tuple:
+    """The counts and the median first response of a card, computed from all items.
+
+    They are the slow part of a card: numbers_of keeps them until the data changes.
+
+    Args:
+        user: Whose classes of people count; visitors get the default ones.
+        repositories: The repositories of the card.
+
+    Returns:
+        The counts, and the median first response in seconds (None without answers).
+    """
+    entries = stats.response_entries(repositories, Classifier(user))
+    seconds, _ = stats.class_percentile(entries[Item.PR] + entries[Item.ISSUE], None, 50)
+    return stats.counts(repositories), seconds
 
 
 def project_card(user, project: Project) -> dict:

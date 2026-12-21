@@ -129,3 +129,46 @@ def test_the_orders_of_the_page_of_replies_compute_the_replies_once(replied, cli
     client.get("/s/o~r/replies/cid/")
     client.get("/s/o~r/replies/cid/", {"last": "30"})
     assert calls == [None, "cid", "cid"], "another person or time range is computed"
+
+
+def test_the_cards_of_explore_are_computed_once_per_stamp(replied, client, monkeypatch):
+    """The start page is Explore: its cards read all items, once per stamp, not per visit."""
+    from community_insights.views import dashboard
+
+    calls = []
+    compute = dashboard.card_numbers
+
+    def counted(user, repositories):
+        """Count, then compute."""
+        calls.append(sorted(repositories.values_list("full_name", flat=True)))
+        return compute(user, repositories)
+
+    monkeypatch.setattr(dashboard, "card_numbers", counted)
+    for _ in range(3):
+        assert client.get("/").status_code == 200
+    assert calls == [["o/r"]]
+    client.get("/explore/")
+    assert calls == [["o/r"]], "Explore and the start page share the cards"
+    Repository.objects.filter(full_name="o/r").update(stars=7)
+    client.get("/explore/")
+    assert calls == [["o/r"], ["o/r"]], "a change of the data computes them again"
+
+
+def test_signed_in_people_keep_cards_of_their_own(replied, client, monkeypatch):
+    """The classes of people belong to a user: a person's cards are not those of visitors."""
+    from community_insights.views import dashboard
+
+    calls = []
+    compute = dashboard.card_numbers
+
+    def counted(user, repositories):
+        """Count, then compute."""
+        calls.append(user.is_authenticated)
+        return compute(user, repositories)
+
+    monkeypatch.setattr(dashboard, "card_numbers", counted)
+    client.get("/explore/")
+    client.force_login(replied["user"])
+    client.get("/explore/")
+    client.get("/explore/")
+    assert calls == [False, True]

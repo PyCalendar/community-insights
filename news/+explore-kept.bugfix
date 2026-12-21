@@ -1,0 +1,1 @@
+The start page and Explore keep the numbers of their cards until the data changes, instead of reading all items of each repository on every visit, which made the start page take up to 20 seconds.
