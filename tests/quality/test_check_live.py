@@ -1,5 +1,7 @@
 """make check-live: the walk through a live site, here against the site of the tests."""
 
+import hashlib
+import json
 import re
 
 import httpx
@@ -208,6 +210,94 @@ def test_a_puzzle_of_django_waf_fails(world, client):
     live = check(client, {"/s/o~r/": [answer]})
     live.check_page("/s/o~r/")
     assert live.failures == ["FAIL 302 /s/o~r/  (django-waf asks the check to solve a puzzle)"]
+
+
+PUZZLE_SITE = "https://site.example"  # a name with a dot: cookies of "testserver" are not sent
+
+
+def puzzle_page(heavy: bool) -> httpx.Response:
+    """The page of the puzzle, as django-slow-bot-visitors shows it.
+
+    Args:
+        heavy: Whether the site is under heavy load.
+
+    Returns:
+        The answer.
+    """
+    note = '<p class="heavy-load">This site is under heavy load at the moment.</p>' if heavy else ""
+    return httpx.Response(
+        200,
+        text=f'<main id="challenge" data-token="abc" data-difficulty="8" data-next="/s/o~r/" '
+        f'data-post="https://site.example/waf/verify/">{note}</main>',
+    )
+
+
+def puzzle_site(heavy: bool, sent: list) -> httpx.Client:
+    """A site under the puzzle until the check solves it.
+
+    Args:
+        heavy: Whether the site is under heavy load.
+        sent: Gets the bodies of the solutions the check sends.
+
+    Returns:
+        The client of the check.
+    """
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        """The puzzle, its check, and the page for those with the cookie."""
+        if request.url.path == "/waf/challenge/":
+            return puzzle_page(heavy)
+        if request.url.path == "/waf/verify/":
+            sent.append(json.loads(request.content))
+            passed = {"location": "/", "set-cookie": "waf_pass=ok; Path=/"}
+            return httpx.Response(302, headers=passed)
+        if request.headers.get("cookie") == "waf_pass=ok":
+            return httpx.Response(200, text="statistics data-theme-choice")
+        return httpx.Response(302, headers={"location": "/waf/challenge/?next=/s/o~r/"})
+
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+def test_under_heavy_load_the_check_solves_the_puzzle(capsys):
+    """After a deploy the first statistics are slow: the site may ask everybody, the check too."""
+    sent = []
+    live = LiveCheck(PUZZLE_SITE, client=puzzle_site(True, sent), wait=0)
+    assert live.check_page("/s/o~r/") is not None
+    assert live.failures == []
+    assert len(sent) == 1
+    digest = hashlib.sha256(("abc" + sent[0]["nonce"]).encode()).digest()
+    assert digest[0] == 0, "8 bits of zero"
+    assert sent[0]["token"] == "abc"
+    assert "heavy load: the check solved the puzzle (302)" in capsys.readouterr().out
+    live.check_page("/about/")
+    assert len(sent) == 1, "the cookie is kept: the puzzle is solved once"
+
+
+def test_the_puzzle_without_heavy_load_still_fails():
+    """At other times the site must not doubt the check: it does not solve that puzzle."""
+    sent = []
+    live = LiveCheck(PUZZLE_SITE, client=puzzle_site(False, sent), wait=0)
+    live.check_page("/s/o~r/")
+    assert sent == []
+    assert live.failures == ["FAIL 302 /s/o~r/  (django-waf asks the check to solve a puzzle)"]
+
+
+def test_a_solution_the_site_refuses_fails(capsys):
+    """A refused solution: the check does not try again and the page fails."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        """The puzzle, and a refusal of each solution."""
+        if request.url.path == "/waf/challenge/":
+            return puzzle_page(True)
+        if request.url.path == "/waf/verify/":
+            return httpx.Response(400, json={"error": "Invalid"})
+        return httpx.Response(302, headers={"location": "/waf/challenge/?next=/s/o~r/"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    live = LiveCheck(PUZZLE_SITE, client=client, wait=0)
+    live.check_page("/s/o~r/")
+    assert live.failures == ["FAIL 302 /s/o~r/  (django-waf asks the check to solve a puzzle)"]
+    assert "heavy load: the check solved the puzzle (400)" in capsys.readouterr().out
 
 
 def test_the_state_of_the_protection_against_bots(world, client):

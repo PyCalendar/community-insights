@@ -24,10 +24,19 @@ The check
    all visitors would share one limit. The address of the check may then open no pages for a
    minute.
 
+Under heavy load (django-slow-bot-visitors) everybody who is not signed in solves the puzzle
+of django-waf first, the check too: it solves it once, as a browser does, and keeps the
+cookie. After a deploy the first statistics are slow enough to start it. The puzzle at other
+times is a failure.
+
 It only reads; the limits count missing pages, so nothing is computed.
 """
 
+import hashlib
+import html
 import ipaddress
+import itertools
+import json
 import os
 import re
 import sys
@@ -45,6 +54,9 @@ SIGN_IN = "/accounts/login/"
 CHALLENGE = (
     "/waf/challenge/"  # the puzzle in JavaScript of django-waf, which the check cannot solve
 )
+# under heavy load (django-slow-bot-visitors) every visitor solves the puzzle, the check too
+HEAVY_LOAD = 'class="heavy-load"'
+PUZZLE = re.compile(r'data-(token|difficulty|post)="([^"]*)"')
 # a page of a public scope: where a project of public repositories leads
 PUBLIC_SCOPE = re.compile(r"^(https?://[^/]+)?/s/(?!\d+(-\d+)*/|all/)[^/?]+/")
 START = ["/", "/explore/", "/about/", "/health/", "/robots.txt", "/favicon.ico", SIGN_IN]
@@ -108,6 +120,30 @@ def of_proxy(address: str) -> bool:
     return any(found in network for network in PROXIES if network.version == found.version)
 
 
+def solve(token: str, difficulty: int) -> str:
+    """The nonce that solves the puzzle of django-waf, as the browser finds it.
+
+    SHA-256 of the token and the nonce must start with *difficulty* bits of zero.
+
+    Args:
+        token: The token of the puzzle.
+        difficulty: The bits of zero.
+
+    Returns:
+        The nonce, as decimal digits.
+
+    Examples:
+        >>> nonce = solve("abc", 8)
+        >>> hashlib.sha256(("abc" + nonce).encode()).digest()[0]
+        0
+    """
+    for number in itertools.count():
+        digest = hashlib.sha256(f"{token}{number}".encode()).digest()
+        if int.from_bytes(digest) >> (256 - difficulty) == 0:
+            return str(number)
+    raise AssertionError("unreachable")
+
+
 class LiveCheck:
     """Open the public pages of a site and check its error pages."""
 
@@ -138,6 +174,7 @@ class LiveCheck:
         self.failures: list[str] = []
         self.scope = ""
         self.checked: dict[str, int] = {}
+        self.solved = False
 
     def report(self, ok: bool, status: int | str, path: str, note: str = "") -> None:
         """Print one result and keep the failures.
@@ -171,6 +208,10 @@ class LiveCheck:
         for attempt in range(TRIES):
             try:
                 answer = self.client.get(address, headers={"User-Agent": agent} if agent else None)
+                if self.heavy_load_solved(answer, agent):
+                    answer = self.client.get(
+                        address, headers={"User-Agent": agent} if agent else None
+                    )
                 if answer.status_code not in BUSY:
                     return answer
                 reason = f"busy: {answer.status_code}"
@@ -181,6 +222,39 @@ class LiveCheck:
             if attempt + 1 < TRIES:
                 time.sleep(RETRY_PAUSE)
         return answer if answer is not None else httpx.Response(599, text=reason)
+
+    def heavy_load_solved(self, answer: httpx.Response, agent: str = "") -> bool:
+        """Solve the puzzle once if the site is under heavy load, as a browser does.
+
+        Under heavy load everybody who is not signed in solves the puzzle first, also the
+        check, which is not signed in; after a deploy the first statistics are slow enough to
+        start it. The puzzle at other times is still a failure (``check_page``).
+
+        Args:
+            answer: The answer to a request of the check.
+            agent: The user agent of the request.
+
+        Returns:
+            True if the check solved the puzzle now and keeps the cookie for its requests.
+        """
+        location = answer.headers.get("location", "")
+        if self.solved or answer.status_code not in (301, 302) or CHALLENGE not in location:
+            return False
+        headers = {"User-Agent": agent} if agent else None
+        page = self.client.get(urljoin(self.url + "/", location.lstrip("/")), headers=headers)
+        if HEAVY_LOAD not in page.text:
+            return False
+        found = {name: html.unescape(value) for name, value in PUZZLE.findall(page.text)}
+        nonce = solve(found.get("token", ""), int(found.get("difficulty", "0") or 0))
+        post = urljoin(self.url + "/", found.get("post", "/waf/verify/"))
+        sent = self.client.post(
+            post,
+            content=json.dumps({"token": found.get("token", ""), "nonce": nonce, "next": "/"}),
+            headers={"Content-Type": "application/json", **(headers or {})},
+        )
+        self.solved = sent.status_code in (301, 302)
+        print(f"heavy load: the check solved the puzzle ({sent.status_code})", flush=True)
+        return self.solved
 
     def running(self) -> str:
         """What keeps the check waiting, "" when the site runs the version wanted.

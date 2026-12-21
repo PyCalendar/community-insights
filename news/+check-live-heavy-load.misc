@@ -1,0 +1,1 @@
+The check of the live site after a deploy solves the puzzle against bots when the site is under heavy load, as a browser does; the first statistics after a deploy are slow enough to start it.
