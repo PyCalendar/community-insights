@@ -19,8 +19,11 @@ import time
 from collections.abc import Callable
 
 from cachalot import api
+from cachalot.cache import cachalot_caches
+from cachalot.settings import cachalot_settings
 from django.conf import settings
 from django.core.cache import cache
+from django.db import DEFAULT_DB_ALIAS
 
 from . import version
 
@@ -79,12 +82,32 @@ def changed(table: str) -> float:
     Returns:
         The time, in seconds since 1970.
     """
-    # the hints of cachalot give each of *tables_or_models the type of all of them
-    last = api.get_last_invalidation(table)  # pyright: ignore[reportArgumentType]
-    if not last:
-        api.invalidate(table)  # pyright: ignore[reportArgumentType]
-        last = api.get_last_invalidation(table)  # pyright: ignore[reportArgumentType]
-    return last
+    return changes([table])[table]
+
+
+def changes(names: list[str]) -> dict[str, float]:
+    """When each table was last written, as cachalot noted it, read from the cache at once.
+
+    A stamp is made for each card of a page: one request to the cache for all tables, not
+    one per table (the cache is Redis, behind the network). Tables without a note get one
+    now, as in ``changed``.
+
+    Args:
+        names: The names of the tables.
+
+    Returns:
+        The time of each table, in seconds since 1970.
+    """
+    store = cachalot_caches.get_cache()  # with what is noted in a transaction not committed
+    keygen: Callable[[str, str], str] = cachalot_settings.CACHALOT_TABLE_KEYGEN  # pyright: ignore[reportAssignmentType]
+    keys = {table: keygen(DEFAULT_DB_ALIAS, table) for table in names}
+    found = store.get_many(list(keys.values()))
+    missing = [table for table, key in keys.items() if not found.get(key)]
+    if missing:
+        api.invalidate(*missing, cache_alias=cachalot_settings.CACHALOT_CACHE)  # pyright: ignore[reportArgumentType]
+        store = cachalot_caches.get_cache()
+        found.update(store.get_many([keys[table] for table in missing]))
+    return {table: float(found.get(key) or 0.0) for table, key in keys.items()}
 
 
 def touch(*repositories: int) -> None:
@@ -113,9 +136,27 @@ def noted(repository: int) -> float:
     Returns:
         The time, in seconds since 1970.
     """
-    key = NOTE.format(repository)
-    cache.add(key, time.time(), None)
-    return cache.get(key) or 0.0
+    return notes([repository])[repository]
+
+
+def notes(repositories) -> dict[int, float]:
+    """When the data of each repository last changed, read from the cache at once.
+
+    Args:
+        repositories: The ids of the repositories.
+
+    Returns:
+        The time of each repository, in seconds since 1970.
+    """
+    keys = {pk: NOTE.format(pk) for pk in repositories}
+    found = cache.get_many(list(keys.values()))
+    missing = [pk for pk, key in keys.items() if not found.get(key)]
+    if missing:
+        now = time.time()
+        for pk in missing:
+            cache.add(keys[pk], now, None)  # another process may have noted it meanwhile
+        found.update(cache.get_many([keys[pk] for pk in missing]))
+    return {pk: float(found.get(key) or 0.0) for pk, key in keys.items()}
 
 
 def stamp(now: float | None = None, repositories=None) -> str | None:
@@ -142,11 +183,12 @@ def stamp(now: float | None = None, repositories=None) -> str | None:
     parts = [str(build.get(key, "")) for key in ("version", "commit_full", "built")]
     parts.append(str(hour))
     if repositories is None:
-        parts += [f"{table}={changed(table)!r}" for table in tables()]
+        parts += [f"{table}={when!r}" for table, when in changes(tables()).items()]
     else:
         shared = [table for table in tables() if table not in OF_REPOSITORIES]
-        parts += [f"{table}={changed(table)!r}" for table in shared]
-        parts += [f"repository {pk}={noted(pk)!r}" for pk in sorted(set(repositories))]
+        parts += [f"{table}={when!r}" for table, when in changes(shared).items()]
+        noted_of = notes(sorted(set(repositories)))
+        parts += [f"repository {pk}={when!r}" for pk, when in noted_of.items()]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 

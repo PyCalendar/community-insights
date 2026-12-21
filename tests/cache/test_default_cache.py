@@ -98,10 +98,10 @@ def test_a_full_file_cache_loses_the_notes(tmp_path):
         """
         cache = FileBasedCache(str(tmp_path / str(entries)), {"OPTIONS": {"MAX_ENTRIES": entries}})
         cache.set("note", 1.0)
-        for number in range(400):
+        for number in range(2000):  # about 17 culls: a note is kept by (2/3)**17
             cache.set(f"answer-{number}", number)
         return cache.get("note") is not None
 
-    lost = sum(not kept_after_filling(300 + n) for n in range(10))  # deleted by chance
+    lost = sum(not kept_after_filling(300 + n) for n in range(3))  # deleted by chance
     assert lost, "Django's default deletes notes, the fault of 2026-12-21"
     assert kept_after_filling(FILE_CACHE_ENTRIES)

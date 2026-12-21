@@ -263,3 +263,44 @@ def test_a_lost_note_moves_the_stamp_on():
 def test_the_tables_of_repositories_are_tables_of_the_site():
     """A renamed model would leave a table out of every stamp: they must exist."""
     assert data_stamp.OF_REPOSITORIES <= set(data_stamp.tables())
+
+
+def test_a_stamp_reads_the_cache_twice(monkeypatch):
+    """The start page makes a stamp per card: one request to Redis for the notes of all tables,
+    one for those of all repositories, and none per table or repository."""
+    from django.core.cache import caches
+
+    data_stamp.stamp(repositories=[1, 2, 3])  # notes everything that has no note yet
+    calls = []
+    inside = []  # the cache of the tests reads many keys with a get for each: not counted
+
+    for name in ("get", "get_many", "add", "has_key"):
+        original = getattr(caches["default"], name)
+
+        def counted(*args, _name=name, _original=original, **kwargs):
+            """Note the call to the cache, then do it."""
+            if not inside:
+                calls.append(_name)
+            inside.append(_name)
+            try:
+                return _original(*args, **kwargs)
+            finally:
+                inside.pop()
+
+        monkeypatch.setattr(caches["default"], name, counted)
+    first = data_stamp.stamp(repositories=[1, 2, 3])
+    # the notes of the tables written in the transaction of the test are in cachalot's own
+    # cache of the transaction: then only the notes of the repositories reach the cache
+    assert calls in (["get_many"], ["get_many", "get_many"])
+    assert data_stamp.stamp(repositories=[3, 2, 1]) == first
+
+
+def test_lost_notes_of_several_repositories_move_the_stamp_on():
+    """Notes deleted from the cache come back newer, all of them, in one stamp."""
+    first = data_stamp.stamp(repositories=[1, 2])
+    before = data_stamp.notes([1, 2])
+    cache.delete_many([data_stamp.NOTE.format(1), data_stamp.NOTE.format(2)])
+    after = data_stamp.notes([1, 2])
+    assert after[1] >= before[1] and after[2] >= before[2]
+    assert data_stamp.notes([1, 2]) == after, "and then they stay"
+    assert data_stamp.stamp(repositories=[1, 2]) != first or after == before
