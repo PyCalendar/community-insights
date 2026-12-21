@@ -63,6 +63,7 @@ OWN = {
     "community_insights",
     "community_insights.admin",
     "community_insights.apps",
+    "community_insights.cache_url",  # the settings: which cache
     "community_insights.checks",
     "community_insights.cleanup",
     "community_insights.documents",

@@ -27,8 +27,8 @@ The application reads its settings from environment variables. With Docker, put 
      - generated
      - Encrypts the GitHub tokens in the database, with ``SECRET_KEY``. If empty, one is created in ``DATA_DIR/salt_key``. Changing either makes the stored tokens unreadable: keep ``./data``.
    * - ``CACHE_URL``
-     - files in ``DATA_DIR/cache``
-     - The cache of the statistics (``django-cachalot``), shared by all processes, for example ``redis://redis:6379/0``.
+     - the database 1 of ``REDIS_URL``; without it files in ``DATA_DIR/cache``
+     - The cache of the statistics (``django-cachalot``) and of what is kept until the data changes, shared by all processes, for example ``redis://redis:6379/1``. Redis drops the keys used least recently when it is full, so the notes of when each table was written, which every page reads, stay. The file cache holds 20000 entries; when it is full, it deletes a third of them by chance, also these notes, and then nothing stays kept until the data changes.
    * - ``CACHE_KEEP_DAYS``
      - ``90``
      - Repositories and people nobody looked at for so many days are deleted, once a day; their projects stay and read them again when needed. ``0`` keeps everything.

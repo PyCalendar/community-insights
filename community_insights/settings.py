@@ -14,6 +14,7 @@ from pathlib import Path
 import environ
 
 from community_insights import mail_encryption
+from community_insights.cache_url import FILE_CACHE_ENTRIES, default_cache_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env()
@@ -151,12 +152,21 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # The statistics read the same data again and again: django-cachalot keeps the
 # answers of the database until the tables change. The cache is shared by all
 # processes (gunicorn workers and the fetch worker), so it is never stale.
+# Redis keeps the counts of all processes and django-waf's state. Without REDIS_URL, django-waf is
+# off (it needs Redis) and the limits count in the memory of the web process.
+REDIS_URL = env("REDIS_URL", default="")
 CACHES = {
-    "default": env.cache(
-        "CACHE_URL",
-        default="locmemcache://" if TESTING else f"filecache://{DATA_DIR / 'cache'}",
-    )
+    "default": env.cache("CACHE_URL", default=default_cache_url(TESTING, REDIS_URL, DATA_DIR))
 }
+if CACHES["default"]["BACKEND"].endswith("RedisCache"):
+    # a Redis that is gone leaves the site without its cache, after a short wait
+    CACHES["default"].setdefault("OPTIONS", {}).update(
+        {"SOCKET_CONNECT_TIMEOUT": 1, "SOCKET_TIMEOUT": 1, "IGNORE_EXCEPTIONS": True}
+    )
+if CACHES["default"]["BACKEND"].endswith("FileBasedCache"):
+    # a full file cache deletes a third of its entries, by chance, also the notes of cachalot
+    # when a table was written: the stamp of the data changes and nothing stays kept
+    CACHES["default"].setdefault("OPTIONS", {}).setdefault("MAX_ENTRIES", FILE_CACHE_ENTRIES)
 CACHALOT_ENABLED = env.bool("CACHALOT_ENABLED", default=True)
 
 AUTHENTICATION_BACKENDS = [
@@ -233,9 +243,6 @@ VISITOR_FETCHES_PER_HOUR = env.int("VISITOR_FETCHES_PER_HOUR", default=5)
 VISITOR_PAGES_PER_MINUTE = env.int("VISITOR_PAGES_PER_MINUTE", default=60)
 VISITOR_PAGES_PER_HOUR = env.int("VISITOR_PAGES_PER_HOUR", default=600)
 VISITOR_DOWNLOADS_PER_HOUR = env.int("VISITOR_DOWNLOADS_PER_HOUR", default=10)
-# Redis keeps the counts of all processes and django-waf's state. Without REDIS_URL, django-waf is
-# off (it needs Redis) and the limits count in the memory of the web process.
-REDIS_URL = env("REDIS_URL", default="")
 CACHES["bots"] = (
     {
         "BACKEND": "django_redis.cache.RedisCache",
